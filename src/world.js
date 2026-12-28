@@ -53,43 +53,12 @@ import {projectSunToScreen, SunFlarePass} from "./engine/postprocessing/lens.js"
  * @web https://maximumroulette.com
  * @github zlatnaspirala
  */
-let APP_READY = false;
+let APP_READY = true;
 
-if(MEConfig.CACHE !== true && location.hostname != 'localhost') {
-  APP_READY = true;
-}
-
-if('serviceWorker' in navigator) {
-  if(MEConfig.CACHE === true && location.hostname.indexOf('localhost') == -1) {
-    navigator.serviceWorker.register('cache.js').then(registration => {
-      if(!navigator.serviceWorker.controller) {
-        // console.log('Installing & caching for the first time...');
-        meLoader.create('LOADING');
-        setTimeout(() => {location.reload()}, 3000);
-        APP_READY = false;
-      } else {
-        APP_READY = true;
-      }
-    }).catch((cacheErr) => {
-      console.warn('cacheErr[APP_READY forced public access]:', cacheErr);
-      let RES = 'https://unpkg.com/matrix-engine-wgpu@latest/public';
-      navigator.serviceWorker.register(RES + '/cache.js').then(registration => {
-        if(!navigator.serviceWorker.controller) {
-          // console.log('Installing & caching for the first time...');
-          meLoader.create('LOADING');
-          setTimeout(() => {location.reload()}, 3000);
-          APP_READY = false;
-        } else {
-          APP_READY = true;
-        }
-      }).catch((cacheErr) => {
-        APP_READY = true;
-        console.info('cacheErr[APP_READY forced]:', cacheErr);
-      });
-    });
-  }
-} else {
-  APP_READY = true;
+if('serviceWorker' in navigator && MEConfig.CACHE === true && location.hostname.indexOf('localhost') === -1) {
+  navigator.serviceWorker.register('cache.js').catch((cacheErr) => {
+    console.info('cacheErr[APP_READY forced]:', cacheErr);
+  });
 }
 
 export default class MatrixEngineWGPU {
@@ -427,11 +396,7 @@ export default class MatrixEngineWGPU {
       }
 
       setTimeout(() => {
-        if(APP_READY === false && isMobile() === true &&
-          location.hostname.indexOf('192.168.') === -1
-        ) {
-          // RELOAD
-          setTimeout(() => {location.reload();}, 4000)
+        if(false) {
         } else {
           if(MEConfig.LOAD_AFTER_CLICK_MOBILE == false) {
             this.applyCanvasSize(this.options.fastRender)

@@ -253,6 +253,18 @@ export class PhysicsBridge {
     this._worker.postMessage({cmd: 'setKinematicTransform', count: 1, idx, x, y, z});
   }
 
+  setKinematicPose(idx, x, y, z, qx, qy, qz, qw = 1) {
+    const meObj = this._bodyIndexMap.get(idx);
+    if(meObj?.position?.setPosition) meObj.position.setPosition(x, y, z, false);
+    if(idx === undefined || idx < 0) return;
+    if(this._physicsDrive === 'AMMO' || this._physicsDrive === 'CANNON') {
+      this._worker.postMessage({cmd: 'setKinematicPose', idx, x, y, z, qx, qy, qz, qw});
+      return;
+    }
+    this._worker.postMessage({cmd: 'setKinematicTransform', count: 1, idx, x, y, z});
+    this._worker.postMessage({cmd: 'setKinematicRotation', idx, x: qx, y: qy, z: qz, w: qw});
+  }
+
   updatePhysics() {
     this._worker.postMessage({cmd: 'step'});
   }
@@ -400,6 +412,18 @@ export class PhysicsBridge {
     }).then(idx => idx);
   }
 
+  replaceHeightfield(idx, {heightData, columns, rows, elementSize = 1, position = {x: 0, y: 0, z: 0}, minHeight, maxHeight, friction = 1, name = 'heightfield'} = {}) {
+    if(!Number.isInteger(idx) || idx < 0) return Promise.resolve(-1);
+    if(!(heightData instanceof Float32Array)) throw new TypeError('heightData must be a Float32Array');
+    return this._send('replaceHeightfield', {
+      idx,
+      pOptions: {
+        geometry: 'Heightfield', heightData, columns, rows, elementSize,
+        position, minHeight, maxHeight, friction, mass: 0, name
+      }
+    });
+  }
+
   // Ammo, Cannon, and Jolt vehicles register chassis and wheel snapshot slots here.
   addVehicle(chassisObj, wheelObjs, pOptions) {
     return this._send('addVehicle', {pOptions}).then(({idx, vid, wheelStart}) => {
@@ -415,6 +439,23 @@ export class PhysicsBridge {
 
   vehicleControl(vid, engine, steering, brake = 0) {
     this._worker.postMessage({cmd: 'vehicleControl', vid, engine, steering, brake});
+  }
+
+  resetVehicle(vid, position, yawDeg = 180) {
+    this._worker.postMessage({cmd: 'resetVehicle', vid, position, yawDeg});
+  }
+
+  applyVehicleBoost(vid, ix, iy, iz, maxSpeed = 62) {
+    this._worker.postMessage({cmd: 'applyVehicleBoost', vid, ix, iy, iz, maxSpeed});
+  }
+
+  addStaticBody(pOptions) {
+    return this._send('addBody', {pOptions: {...pOptions, mass: 0}}).then(res => typeof res === 'object' ? res.idx : res);
+  }
+
+  setStaticTransform(idx, x, y, z, yawDeg = 0) {
+    if(!Number.isInteger(idx) || idx < 0) return;
+    this._worker.postMessage({cmd: 'setStaticTransform', idx, x, y, z, yawDeg});
   }
 
   getVehicleSpeed(vid) {return this._send('getVehicleSpeed', {vid});}
@@ -584,6 +625,10 @@ export class PhysicsBridge {
         this.collisionRemoved(this.pCollisionEventArg);
         break;
       case 'constraintAdded':
+        this._pending.get(data.id)?.(data.idx);
+        this._pending.delete(data.id);
+        break;
+      case 'heightfieldReplaced':
         this._pending.get(data.id)?.(data.idx);
         this._pending.delete(data.id);
         break;
