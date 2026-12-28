@@ -459,6 +459,66 @@ var FullscreenManager = class {
     );
   }
 };
+var PATHS = {
+  snake: (t2, CENTER = { x: 0, z: 0 }) => ({
+    x: CENTER.x + Math.sin(t2) * 20,
+    z: CENTER.z + Math.sin(t2 * 2) * 12
+  }),
+  circle: (t2, CENTER = { x: 0, z: 0 }) => ({
+    x: CENTER.x + Math.cos(t2) * 18,
+    z: CENTER.z + Math.sin(t2) * 18
+  }),
+  star: (t2, CENTER = { x: 0, z: 0 }) => {
+    const r2 = 14 + 7 * Math.cos(t2 * 5);
+    return {
+      x: CENTER.x + r2 * Math.cos(t2),
+      z: CENTER.z + r2 * Math.sin(t2)
+    };
+  },
+  infinity: (t2, CENTER = { x: 0, z: 0 }) => ({
+    x: CENTER.x + 18 * Math.cos(t2),
+    z: CENTER.z + 10 * Math.sin(t2 * 2)
+  }),
+  heart: (t2, CENTER = { x: 0, z: 0 }) => ({
+    x: CENTER.x + 13 * Math.pow(Math.sin(t2), 3),
+    z: CENTER.z - 10 * (Math.cos(t2) - 0.5 * Math.cos(2 * t2) - 0.25 * Math.cos(3 * t2) - 0.1 * Math.cos(4 * t2))
+  }),
+  rose: (t2, CENTER = { x: 0, z: 0 }) => {
+    const r2 = 16 * Math.cos(t2 * 3);
+    return {
+      x: CENTER.x + r2 * Math.cos(t2),
+      z: CENTER.z + r2 * Math.sin(t2)
+    };
+  },
+  spiral: (t2, CENTER = { x: 0, z: 0 }) => {
+    const r2 = 3 + t2 % (Math.PI * 2) * 1.2;
+    return {
+      x: CENTER.x + r2 * Math.cos(t2 * 3),
+      z: CENTER.z + r2 * Math.sin(t2 * 3)
+    };
+  },
+  letterS: (t2, CENTER = { x: 0, z: 0 }) => {
+    const phase = (t2 % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    if (phase < Math.PI) {
+      return {
+        x: CENTER.x + 4 * Math.cos(phase + Math.PI) + 2,
+        z: CENTER.z + 4 * Math.sin(phase) - 3
+      };
+    }
+    return {
+      x: CENTER.x + 4 * Math.cos(phase) - 2,
+      z: CENTER.z + 4 * Math.sin(phase) + 3
+    };
+  },
+  letterO: (t2, CENTER = { x: 0, z: 0 }) => ({
+    x: CENTER.x + 8 * Math.cos(t2),
+    z: CENTER.z + 11 * Math.sin(t2)
+  }),
+  wave: (t2, CENTER = { x: 0, z: 0 }) => ({
+    x: CENTER.x + t2 * 3,
+    z: CENTER.z + 7 * Math.sin(t2 * 2.5)
+  })
+};
 
 // src/me-config.js
 window.urlQ = urlQuery;
@@ -518,7 +578,7 @@ var MEConfig = {
   LOAD_AFTER_CLICK_MOBILE: false,
   FORCE_FULL_SCREEN: false,
   SINGLE_CAMERA: true,
-  CACHE: true,
+  CACHE: false,
   logLoopError: true,
   construct: function(options2 = {}) {
     if (urlQ["GRAVITY_Y_AXIS"]) {
@@ -684,9 +744,9 @@ function angle$1(a, b) {
   const ax = a[0];
   const ay = a[1];
   const az = a[2];
-  const bx = b[0];
-  const by = b[1];
-  const bz = b[2];
+  const bx = a[0];
+  const by = a[1];
+  const bz = a[2];
   const mag1 = Math.sqrt(ax * ax + ay * ay + az * az);
   const mag2 = Math.sqrt(bx * bx + by * by + bz * bz);
   const mag = mag1 * mag2;
@@ -942,127 +1002,60 @@ function getScaling$1(m, dst) {
   dst[2] = Math.sqrt(zx * zx + zy * zy + zz * zz);
   return dst;
 }
-function rotateX$2(a, b, rad, dst) {
-  dst = dst || new VecType$1(3);
-  const p = [];
-  const r2 = [];
-  p[0] = a[0] - b[0];
-  p[1] = a[1] - b[1];
-  p[2] = a[2] - b[2];
-  r2[0] = p[0];
-  r2[1] = p[1] * Math.cos(rad) - p[2] * Math.sin(rad);
-  r2[2] = p[1] * Math.sin(rad) + p[2] * Math.cos(rad);
-  dst[0] = r2[0] + b[0];
-  dst[1] = r2[1] + b[1];
-  dst[2] = r2[2] + b[2];
-  return dst;
-}
-function rotateY$2(a, b, rad, dst) {
-  dst = dst || new VecType$1(3);
-  const p = [];
-  const r2 = [];
-  p[0] = a[0] - b[0];
-  p[1] = a[1] - b[1];
-  p[2] = a[2] - b[2];
-  r2[0] = p[2] * Math.sin(rad) + p[0] * Math.cos(rad);
-  r2[1] = p[1];
-  r2[2] = p[2] * Math.cos(rad) - p[0] * Math.sin(rad);
-  dst[0] = r2[0] + b[0];
-  dst[1] = r2[1] + b[1];
-  dst[2] = r2[2] + b[2];
-  return dst;
-}
-function rotateZ$2(a, b, rad, dst) {
-  dst = dst || new VecType$1(3);
-  const p = [];
-  const r2 = [];
-  p[0] = a[0] - b[0];
-  p[1] = a[1] - b[1];
-  p[2] = a[2] - b[2];
-  r2[0] = p[0] * Math.cos(rad) - p[1] * Math.sin(rad);
-  r2[1] = p[0] * Math.sin(rad) + p[1] * Math.cos(rad);
-  r2[2] = p[2];
-  dst[0] = r2[0] + b[0];
-  dst[1] = r2[1] + b[1];
-  dst[2] = r2[2] + b[2];
-  return dst;
-}
-function setLength$1(a, len2, dst) {
-  dst = dst || new VecType$1(3);
-  normalize$2(a, dst);
-  return mulScalar$2(dst, len2, dst);
-}
-function truncate$1(a, maxLen, dst) {
-  dst = dst || new VecType$1(3);
-  if (length$2(a) > maxLen) {
-    return setLength$1(a, maxLen, dst);
-  }
-  return copy$3(a, dst);
-}
-function midpoint$1(a, b, dst) {
-  dst = dst || new VecType$1(3);
-  return lerp$2(a, b, 0.5, dst);
-}
-var vec3Impl = {
+var vec3Impl = /* @__PURE__ */ Object.freeze({
   __proto__: null,
+  create: create$4,
+  setDefaultType: setDefaultType$5,
+  fromValues: fromValues$2,
+  set: set$3,
+  ceil: ceil$1,
+  floor: floor$1,
+  round: round$1,
+  clamp: clamp$1,
   add: add$2,
   addScaled: addScaled$1,
   angle: angle$1,
-  ceil: ceil$1,
-  clamp: clamp$1,
-  clone: clone$3,
-  copy: copy$3,
-  create: create$4,
-  cross,
-  dist: dist$1,
-  distSq: distSq$1,
-  distance: distance$1,
-  distanceSq: distanceSq$1,
-  div: div$1,
-  divScalar: divScalar$2,
-  divide: divide$1,
-  dot: dot$2,
-  equals: equals$3,
+  subtract: subtract$2,
+  sub: sub$2,
   equalsApproximately: equalsApproximately$3,
-  floor: floor$1,
-  fromValues: fromValues$2,
-  getAxis: getAxis$1,
-  getScaling: getScaling$1,
-  getTranslation: getTranslation$1,
-  inverse: inverse$3,
-  invert: invert$2,
-  len: len$2,
-  lenSq: lenSq$2,
-  length: length$2,
-  lengthSq: lengthSq$2,
+  equals: equals$3,
   lerp: lerp$2,
   lerpV: lerpV$1,
   max: max$1,
-  midpoint: midpoint$1,
   min: min$1,
-  mul: mul$3,
   mulScalar: mulScalar$2,
-  multiply: multiply$3,
-  negate: negate$2,
-  normalize: normalize$2,
-  random,
-  rotateX: rotateX$2,
-  rotateY: rotateY$2,
-  rotateZ: rotateZ$2,
-  round: round$1,
   scale: scale$3,
-  set: set$3,
-  setDefaultType: setDefaultType$5,
-  setLength: setLength$1,
-  sub: sub$2,
-  subtract: subtract$2,
-  transformMat3,
+  divScalar: divScalar$2,
+  inverse: inverse$3,
+  invert: invert$2,
+  cross,
+  dot: dot$2,
+  length: length$2,
+  len: len$2,
+  lengthSq: lengthSq$2,
+  lenSq: lenSq$2,
+  distance: distance$1,
+  dist: dist$1,
+  distanceSq: distanceSq$1,
+  distSq: distSq$1,
+  normalize: normalize$2,
+  negate: negate$2,
+  copy: copy$3,
+  clone: clone$3,
+  multiply: multiply$3,
+  mul: mul$3,
+  divide: divide$1,
+  div: div$1,
+  random,
+  zero: zero$1,
   transformMat4: transformMat4$1,
   transformMat4Upper3x3,
+  transformMat3,
   transformQuat,
-  truncate: truncate$1,
-  zero: zero$1
-};
+  getTranslation: getTranslation$1,
+  getAxis: getAxis$1,
+  getScaling: getScaling$1
+});
 var MatType = Float32Array;
 function setDefaultType$3(ctor) {
   const oldType = MatType;
@@ -1513,9 +1506,9 @@ function getAxis(m, axis, dst) {
   dst[2] = m[off + 2];
   return dst;
 }
-function setAxis(m, v, axis, dst) {
-  if (dst !== m) {
-    dst = copy$2(m, dst);
+function setAxis(a, v, axis, dst) {
+  if (dst !== a) {
+    dst = copy$2(a, dst);
   }
   const off = axis * 4;
   dst[off + 0] = v[0];
@@ -1556,39 +1549,12 @@ function perspective(fieldOfViewYInRadians, aspect, zNear, zFar, dst) {
   dst[12] = 0;
   dst[13] = 0;
   dst[15] = 0;
-  if (Number.isFinite(zFar)) {
-    const rangeInv = 1 / (zNear - zFar);
-    dst[10] = zFar * rangeInv;
-    dst[14] = zFar * zNear * rangeInv;
-  } else {
+  if (zFar === Infinity) {
     dst[10] = -1;
     dst[14] = -zNear;
-  }
-  return dst;
-}
-function perspectiveReverseZ(fieldOfViewYInRadians, aspect, zNear, zFar = Infinity, dst) {
-  dst = dst || new MatType(16);
-  const f = 1 / Math.tan(fieldOfViewYInRadians * 0.5);
-  dst[0] = f / aspect;
-  dst[1] = 0;
-  dst[2] = 0;
-  dst[3] = 0;
-  dst[4] = 0;
-  dst[5] = f;
-  dst[6] = 0;
-  dst[7] = 0;
-  dst[8] = 0;
-  dst[9] = 0;
-  dst[11] = -1;
-  dst[12] = 0;
-  dst[13] = 0;
-  dst[15] = 0;
-  if (zFar === Infinity) {
-    dst[10] = 0;
-    dst[14] = zNear;
   } else {
-    const rangeInv = 1 / (zFar - zNear);
-    dst[10] = zNear * rangeInv;
+    const rangeInv = 1 / (zNear - zFar);
+    dst[10] = zFar * rangeInv;
     dst[14] = zFar * zNear * rangeInv;
   }
   return dst;
@@ -1634,34 +1600,6 @@ function frustum(left2, right2, bottom, top, near, far, dst) {
   dst[13] = 0;
   dst[14] = near * far / dz;
   dst[15] = 0;
-  return dst;
-}
-function frustumReverseZ(left2, right2, bottom, top, near, far = Infinity, dst) {
-  dst = dst || new MatType(16);
-  const dx = right2 - left2;
-  const dy = top - bottom;
-  dst[0] = 2 * near / dx;
-  dst[1] = 0;
-  dst[2] = 0;
-  dst[3] = 0;
-  dst[4] = 0;
-  dst[5] = 2 * near / dy;
-  dst[6] = 0;
-  dst[7] = 0;
-  dst[8] = (left2 + right2) / dx;
-  dst[9] = (top + bottom) / dy;
-  dst[11] = -1;
-  dst[12] = 0;
-  dst[13] = 0;
-  dst[15] = 0;
-  if (far === Infinity) {
-    dst[10] = 0;
-    dst[14] = near;
-  } else {
-    const rangeInv = 1 / (far - near);
-    dst[10] = near * rangeInv;
-    dst[14] = far * near * rangeInv;
-  }
   return dst;
 }
 var xAxis;
@@ -2146,55 +2084,53 @@ function uniformScale(m, s, dst) {
   }
   return dst;
 }
-var mat4Impl = {
+var mat4Impl = /* @__PURE__ */ Object.freeze({
   __proto__: null,
-  aim,
-  axisRotate,
-  axisRotation,
-  cameraAim,
-  clone: clone$2,
-  copy: copy$2,
+  setDefaultType: setDefaultType$3,
   create: create$2,
-  determinant,
-  equals: equals$2,
-  equalsApproximately: equalsApproximately$2,
+  set: set$2,
   fromMat3,
   fromQuat,
-  frustum,
-  frustumReverseZ,
-  getAxis,
-  getScaling,
-  getTranslation,
-  identity: identity$1,
-  inverse: inverse$2,
-  invert: invert$1,
-  lookAt,
-  mul: mul$2,
-  multiply: multiply$2,
   negate: negate$1,
-  ortho,
-  perspective,
-  perspectiveReverseZ,
-  rotate,
-  rotateX: rotateX$1,
-  rotateY: rotateY$1,
-  rotateZ: rotateZ$1,
-  rotation,
-  rotationX,
-  rotationY,
-  rotationZ,
-  scale: scale$2,
-  scaling,
-  set: set$2,
-  setAxis,
-  setDefaultType: setDefaultType$3,
-  setTranslation,
-  translate,
-  translation,
+  copy: copy$2,
+  clone: clone$2,
+  equalsApproximately: equalsApproximately$2,
+  equals: equals$2,
+  identity: identity$1,
   transpose,
-  uniformScale,
-  uniformScaling
-};
+  inverse: inverse$2,
+  determinant,
+  invert: invert$1,
+  multiply: multiply$2,
+  mul: mul$2,
+  setTranslation,
+  getTranslation,
+  getAxis,
+  setAxis,
+  getScaling,
+  perspective,
+  ortho,
+  frustum,
+  aim,
+  cameraAim,
+  lookAt,
+  translation,
+  translate,
+  rotationX,
+  rotateX: rotateX$1,
+  rotationY,
+  rotateY: rotateY$1,
+  rotationZ,
+  rotateZ: rotateZ$1,
+  axisRotation,
+  rotation,
+  axisRotate,
+  rotate,
+  scaling,
+  scale: scale$2,
+  uniformScaling,
+  uniformScale
+});
 var VecType = Float32Array;
 function setDefaultType$1(ctor) {
   const oldType = VecType;
@@ -2457,70 +2393,51 @@ function transformMat4(v, m, dst) {
   dst[3] = m[3] * x2 + m[7] * y2 + m[11] * z + m[15] * w;
   return dst;
 }
-function setLength(a, len2, dst) {
-  dst = dst || new VecType(4);
-  normalize(a, dst);
-  return mulScalar(dst, len2, dst);
-}
-function truncate(a, maxLen, dst) {
-  dst = dst || new VecType(4);
-  if (length(a) > maxLen) {
-    return setLength(a, maxLen, dst);
-  }
-  return copy(a, dst);
-}
-function midpoint(a, b, dst) {
-  dst = dst || new VecType(4);
-  return lerp(a, b, 0.5, dst);
-}
-var vec4Impl = {
+var vec4Impl = /* @__PURE__ */ Object.freeze({
   __proto__: null,
+  create,
+  setDefaultType: setDefaultType$1,
+  fromValues,
+  set,
+  ceil,
+  floor,
+  round,
+  clamp,
   add,
   addScaled,
-  ceil,
-  clamp,
-  clone,
-  copy,
-  create,
-  dist,
-  distSq,
-  distance,
-  distanceSq,
-  div,
-  divScalar,
-  divide,
-  dot,
-  equals,
+  subtract,
+  sub,
   equalsApproximately,
-  floor,
-  fromValues,
-  inverse,
-  invert,
-  len,
-  lenSq,
-  length,
-  lengthSq,
+  equals,
   lerp,
   lerpV,
   max,
-  midpoint,
   min,
-  mul,
   mulScalar,
-  multiply,
-  negate,
-  normalize,
-  round,
   scale: scale2,
-  set,
-  setDefaultType: setDefaultType$1,
-  setLength,
-  sub,
-  subtract,
-  transformMat4,
-  truncate,
-  zero
-};
+  divScalar,
+  inverse,
+  invert,
+  dot,
+  length,
+  len,
+  lengthSq,
+  lenSq,
+  distance,
+  dist,
+  distanceSq,
+  distSq,
+  normalize,
+  negate,
+  copy,
+  clone,
+  multiply,
+  mul,
+  divide,
+  div,
+  zero,
+  transformMat4
+});
 
 // src/engine/cameras.js
 var WASDCamera = class _WASDCamera {
@@ -4220,7 +4137,9 @@ var MobileDOM = {
       width: `${size2 * 3 + 8}px`,
       userSelect: "none",
       zIndex: "9999",
-      display: "grid",
+      display: "none",
+      visibility: "hidden",
+      pointerEvents: "none",
       gridTemplateColumns: `repeat(3, ${size2}px)`,
       gridTemplateRows: `repeat(2, ${size2}px)`,
       gap: "4px",
@@ -14625,7 +14544,6 @@ var MEMeshObj = class extends Materials {
       this.pointerEffect = { enabled: false };
     }
     this.pointerEffect = o2.pointerEffect;
-    this.effects = {};
     this.name = o2.name;
     this.done = false;
     this.canvas = canvas;
@@ -15836,8 +15754,7 @@ var MatrixSounds = class {
         cc++;
       }
       if (this.audios[name2 + cc]) {
-        this.audios[name2 + cc].play().catch(() => {
-        });
+        this.audios[name2 + cc].play().catch(() => {});
       }
     } catch (err) {
       console.warn("Clone play failed:", err);
@@ -23758,7 +23675,6 @@ var MEMeshObjInstances = class extends MaterialsInstanced {
       this.raycast = o2.raycast;
     }
     this.pointerEffect = o2.pointerEffect;
-    this.effects = {};
     this.name = o2.name;
     this.done = false;
     this.canvas = canvas;
@@ -36723,7 +36639,6 @@ var ProceduralMeshObj = class extends Materials {
     this.presentationFormat = navigator.gpu.getPreferredCanvasFormat();
     this.raycast = o2.raycast || { enabled: false, radius: 2 };
     this.pointerEffect = o2.pointerEffect || { enabled: false };
-    this.effects = {};
     if (typeof o2.vertexWGSL !== "undefined") {
       this.vertexWGSL = o2.vertexWGSL;
     }
@@ -38801,17 +38716,17 @@ var TextureCache = class {
       const blob = await response.blob();
       imageBitmap = await createImageBitmap(blob);
     } catch (err) {
-      console.warn(`Texture decode failed for ${path2}, using fallback:`, err);
-      const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(64, 64) : document.createElement("canvas");
-      cv.width = 64;
-      cv.height = 64;
-      const ctx = cv.getContext("2d");
-      ctx.fillStyle = "#3a4454";
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = "#5c6b82";
-      ctx.fillRect(0, 0, 32, 32);
-      ctx.fillRect(32, 32, 32, 32);
-      imageBitmap = await createImageBitmap(cv);
+      console.warn(`[TextureCache] fallback texture for ${path2}:`, err?.message || err);
+      const canvas = document.createElement("canvas");
+      canvas.width = 4;
+      canvas.height = 4;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#b8b8b8";
+      ctx.fillRect(0, 0, 4, 4);
+      ctx.fillStyle = "#9e9e9e";
+      ctx.fillRect(0, 0, 2, 2);
+      ctx.fillRect(2, 2, 2, 2);
+      imageBitmap = await createImageBitmap(canvas);
     }
     const texture = this.device.createTexture({
       size: [imageBitmap.width, imageBitmap.height, 1],
@@ -38840,18 +38755,18 @@ var TextureCache = class {
       const blob = await response.blob();
       imageBitmap = await createImageBitmap(blob);
     } catch (err) {
-      console.warn(`EnvMap decode failed for ${path2}, using fallback:`, err);
-      const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(256, 128) : document.createElement("canvas");
-      cv.width = 256;
-      cv.height = 128;
-      const ctx = cv.getContext("2d");
-      const grad = ctx.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0, "#2c5282");
-      grad.addColorStop(0.5, "#63b3ed");
-      grad.addColorStop(1, "#1a202c");
+      console.warn(`[TextureCache] fallback envMap for ${path2}:`, err?.message || err);
+      const canvas = document.createElement("canvas");
+      canvas.width = 8;
+      canvas.height = 8;
+      const ctx = canvas.getContext("2d");
+      const grad = ctx.createLinearGradient(0, 0, 0, 8);
+      grad.addColorStop(0, "#1d3557");
+      grad.addColorStop(0.55, "#457b9d");
+      grad.addColorStop(1, "#a86b3a");
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 256, 128);
-      imageBitmap = await createImageBitmap(cv);
+      ctx.fillRect(0, 0, 8, 8);
+      imageBitmap = await createImageBitmap(canvas);
     }
     const width = imageBitmap.width;
     const height = imageBitmap.height;
@@ -40213,7 +40128,6 @@ var PhysicsBridge = class {
       }
     }).then((idx) => idx);
   }
-  // Ammo, Cannon, and Jolt vehicles register chassis and wheel snapshot slots here.
   replaceHeightfield(idx, { heightData, columns, rows, elementSize = 1, position = { x: 0, y: 0, z: 0 }, minHeight, maxHeight, friction = 1, name: name2 = "heightfield" } = {}) {
     if (!Number.isInteger(idx) || idx < 0) return Promise.resolve(-1);
     if (!(heightData instanceof Float32Array)) throw new TypeError("heightData must be a Float32Array");
@@ -40234,6 +40148,7 @@ var PhysicsBridge = class {
       }
     });
   }
+  // Ammo, Cannon, and Jolt vehicles register chassis and wheel snapshot slots here.
   addVehicle(chassisObj, wheelObjs, pOptions) {
     return this._send("addVehicle", { pOptions }).then(({ idx, vid, wheelStart }) => {
       for (const [i, obj2] of [[idx, chassisObj], ...wheelObjs.map((w, k) => [wheelStart + k, w])]) {
@@ -45129,15 +45044,15 @@ var MatrixEngineWGPU = class {
       if (this.options.fastRender && !isNaN(this.options.fastRender)) {
         this.applyCanvasSize(this.options.fastRender);
       } else if (isMobile() == true) {
-        canvas.width = Math.max(1, Math.floor((isMobile() == false ? window.innerWidth : screen.availWidth) || 1280));
-        canvas.height = Math.max(1, Math.floor((isMobile() == false ? window.innerHeight : screen.availHeight * 0.98) || 720));
+        canvas.width = Math.max(1, Math.floor(isMobile() == false ? (window.innerWidth || 1280) : (screen.availWidth || window.innerWidth || 1280)));
+        canvas.height = Math.max(1, Math.floor(isMobile() == false ? (window.innerHeight || 720) : ((screen.availHeight || window.innerHeight || 720) * 0.98)));
       } else if (this.options.fastRenderAlternative) {
-        canvas.width = Math.max(1, Math.floor((isMobile() == false ? window.innerWidth : window.innerWidth * 0.5) || 1280));
-        canvas.height = Math.max(1, Math.floor((isMobile() == false ? window.innerHeight : window.innerHeight * 0.5) || 720));
+        canvas.width = Math.max(1, Math.floor(isMobile() == false ? (window.innerWidth || 1280) : (window.innerWidth || 1280) * 0.5));
+        canvas.height = Math.max(1, Math.floor(isMobile() == false ? (window.innerHeight || 720) : (window.innerHeight || 720) * 0.5));
         if (isMobile() == true) canvas.style.zoom = "200%";
       } else {
-        canvas.width = Math.max(1, Math.floor((isMobile() == false ? window.innerWidth : window.innerWidth) || 1280));
-        canvas.height = Math.max(1, Math.floor((isMobile() == false ? window.innerHeight : window.innerHeight) || 720));
+        canvas.width = Math.max(1, Math.floor(window.innerWidth || document.documentElement?.clientWidth || 1280));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight || document.documentElement?.clientHeight || 720));
       }
     } else {
       canvas.width = Math.max(1, Math.floor(this.options.canvasSize.w || 1280));
@@ -45229,7 +45144,7 @@ var MatrixEngineWGPU = class {
             this.applyCanvasSize(this.options.fastRender);
             this.init({ canvas, callback });
             this.MEConfig.fsManager.onChange((isFS, target2) => {
-              if (isFS == false && !this.sceneTexture) {
+              if (isFS == false) {
                 setTimeout(() => this.applyCanvasSize(this.options.fastRender), 100);
               }
             });
@@ -45330,18 +45245,18 @@ var MatrixEngineWGPU = class {
     });
   }
   applyCanvasSize(scale4) {
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
-    this.canvas.width = Math.max(1, (screenWidth || 1280) * scale4);
-    this.canvas.height = Math.max(1, (screenHeight || 720) * scale4);
+    const screenWidth = Math.max(1, window.innerWidth || document.documentElement?.clientWidth || 1280);
+    const screenHeight = Math.max(1, window.innerHeight || document.documentElement?.clientHeight || 720);
+    this.canvas.width = Math.max(1, Math.floor(screenWidth * scale4));
+    this.canvas.height = Math.max(1, Math.floor(screenHeight * scale4));
     this.canvas.style.width = screenWidth + "px";
     this.canvas.style.height = screenHeight + "px";
   }
   applyCanvasSizeMobile(scaleX = 1, scaleY = 1) {
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
-    this.canvas.width = Math.max(1, (screenWidth || 1280) * scaleX);
-    this.canvas.height = Math.max(1, (screenHeight || 720) * scaleY);
+    const screenWidth = Math.max(1, window.innerWidth || document.documentElement?.clientWidth || 1280);
+    const screenHeight = Math.max(1, window.innerHeight || document.documentElement?.clientHeight || 720);
+    this.canvas.width = Math.max(1, Math.floor(screenWidth * scaleX));
+    this.canvas.height = Math.max(1, Math.floor(screenHeight * scaleY));
     this.canvas.style.width = screenWidth + "px";
     this.canvas.style.height = screenHeight + "px";
   }
@@ -45488,8 +45403,12 @@ var MatrixEngineWGPU = class {
     this.fxaaPass = { enabled: false };
     this.motionBlurPass = { enabled: false };
     this.gradePass = { enabled: false };
-    if (this.canvas.width < 1) this.canvas.width = Math.max(1, window.innerWidth || 1280);
-    if (this.canvas.height < 1) this.canvas.height = Math.max(1, window.innerHeight || 720);
+    if (this.canvas.width < 1) {
+      this.canvas.width = Math.max(1, window.innerWidth || document.documentElement?.clientWidth || 1280);
+    }
+    if (this.canvas.height < 1) {
+      this.canvas.height = Math.max(1, window.innerHeight || document.documentElement?.clientHeight || 720);
+    }
     this.bloomOutputTex = this.device.createTexture({
       size: [this.canvas.width, this.canvas.height],
       format: "rgba16float",
@@ -46750,6 +46669,482 @@ var MatrixEngineWGPU = class {
   };
 };
 
+// src/engine/procedures/block-loader.js
+var DEFAULT_TEXTURE = "./res/textures/blankgray2.webp";
+var vector3 = (value, fallback = [0, 0, 0]) => {
+  if (Array.isArray(value) && value.length >= 3) {
+    return value.slice(0, 3).map((n2, i) => Number.isFinite(Number(n2)) ? Number(n2) : fallback[i]);
+  }
+  return fallback.slice();
+};
+var asPosition = ([x2, y2, z]) => ({ x: x2, y: y2, z });
+var asRotation = ([x2, y2, z]) => ({ x: x2, y: y2, z });
+function rotatedHalfExtents(half, rotationDeg) {
+  const [x2, y2, z] = rotationDeg.map((v) => v * Math.PI / 180);
+  const sx = Math.sin(x2), cx = Math.cos(x2);
+  const sy = Math.sin(y2), cy = Math.cos(y2);
+  const sz = Math.sin(z), cz = Math.cos(z);
+  const r00 = cz * cy;
+  const r01 = cz * sy * sx - sz * cx;
+  const r02 = cz * sy * cx + sz * sx;
+  const r10 = sz * cy;
+  const r11 = sz * sy * sx + cz * cx;
+  const r12 = sz * sy * cx - cz * sx;
+  const r20 = -sy;
+  const r21 = cy * sx;
+  const r22 = cy * cx;
+  return {
+    x: Math.abs(r00) * half[0] + Math.abs(r01) * half[1] + Math.abs(r02) * half[2],
+    y: Math.abs(r10) * half[0] + Math.abs(r11) * half[1] + Math.abs(r12) * half[2],
+    z: Math.abs(r20) * half[0] + Math.abs(r21) * half[1] + Math.abs(r22) * half[2]
+  };
+}
+var BlockLoader = class {
+  /**
+   * @param {object} engine MatrixEngineWGPU instance
+   * @param {object} cubeMesh Loaded cube mesh (usually meshes.cube)
+   * @param {object|null} collisionSystem CollisionSystem instance for kinematic mode
+   * @param {object} options Defaults: { mode: 'kinematic' }
+   */
+  constructor(engine, cubeMesh, collisionSystem = null, options2 = {}) {
+    if (!engine || typeof engine.addMeshObj !== "function") {
+      throw new TypeError("BlockLoader requires a MatrixEngineWGPU instance");
+    }
+    if (!cubeMesh) throw new TypeError("BlockLoader requires a loaded cube mesh");
+    this.engine = engine;
+    this.cubeMesh = cubeMesh;
+    this.collisionSystem = collisionSystem;
+    this.options = {
+      mode: "kinematic",
+      texture: DEFAULT_TEXTURE,
+      material: { type: "standard", shared: true },
+      mass: 0,
+      raycast: { enabled: true, radius: 1 },
+      pointerEffect: { enabled: false },
+      ...options2
+    };
+    this.objects = [];
+    this.collisionEntries = [];
+    this.map = null;
+  }
+  /**
+   * Load an already parsed export object.
+   * @param {object} mapData Exported JSON object or an array of volumes
+   * @param {object} options Per-load overrides: mode, texture, material, mass
+   */
+  load(mapData, options2 = {}) {
+    const settings = { ...this.options, ...options2 };
+    const mode = settings.mode || "kinematic";
+    if (mode !== "kinematic" && mode !== "physics") {
+      throw new RangeError(`Unknown BlockLoader mode "${mode}". Use "kinematic" or "physics".`);
+    }
+    if (mode === "kinematic" && !this.collisionSystem) {
+      throw new Error("Kinematic BlockLoader mode requires a CollisionSystem instance");
+    }
+    if (mode === "physics" && !this.engine.matrixPhysics) {
+      throw new Error("Physics BlockLoader mode requires an initialized physics backend (Ammo, Jolt, or Cannon)");
+    }
+    const volumes = Array.isArray(mapData) ? mapData : mapData?.volumes;
+    if (!Array.isArray(volumes)) {
+      throw new TypeError("Invalid block map: expected an array or an object with a volumes array");
+    }
+    const created = [];
+    const collisionEntries = [];
+    for (let i = 0; i < volumes.length; i++) {
+      const volume = volumes[i];
+      if (!volume || typeof volume !== "object") continue;
+      const positionArray = vector3(volume.position);
+      const rotationArray = vector3(volume.rotationDeg ?? volume.rotation);
+      const scale4 = vector3(volume.scale ?? volume.halfExtents, [1, 1, 1]).map((v) => Math.abs(v));
+      if (scale4.some((v) => v <= 0)) {
+        console.warn("[BlockLoader] Skipping block with invalid scale:", volume.name || volume.id || i);
+        continue;
+      }
+      const name2 = String(volume.name || volume.id || `block_${i}`);
+      const position = asPosition(positionArray);
+      const rotation3 = asRotation(rotationArray);
+      const category = volume.category || "solid";
+      const physicsEnabled = mode === "physics";
+      const object = this.engine.addMeshObj({
+        name: name2,
+        mesh: this.cubeMesh,
+        position,
+        rotation: rotation3,
+        rotationSpeed: { x: 0, y: 0, z: 0 },
+        scale: scale4,
+        material: settings.material,
+        texturesPaths: volume.texture ? [volume.texture] : [settings.texture],
+        raycast: settings.raycast,
+        pointerEffect: settings.pointerEffect,
+        physics: {
+          enabled: physicsEnabled,
+          geometry: "Cube",
+          mass: physicsEnabled ? settings.mass ?? 0 : 0,
+          name: name2,
+          position,
+          rotation: rotation3,
+          scale: scale4
+        }
+      });
+      created.push(object);
+      if (mode === "kinematic" && category !== "trigger" && (!settings.collisionCategories || settings.collisionCategories.includes(category))) {
+        const half = rotatedHalfExtents(scale4, rotationArray);
+        const isFloor = half.y <= Math.min(half.x, half.z) * (settings.floorAspect ?? 0.15);
+        const group = isFloor ? "floor" : category === "hazard" ? "hazard" : "walls";
+        const entry = this.collisionSystem.registerStatic(name2, position, Math.max(half.x, half.y, half.z), group, half);
+        collisionEntries.push(entry);
+      }
+    }
+    this.objects.push(...created);
+    this.collisionEntries.push(...collisionEntries);
+    this.map = mapData;
+    return {
+      objects: created,
+      collisionEntries,
+      count: created.length,
+      mode,
+      map: mapData
+    };
+  }
+  /** Fetch and load a JSON export. */
+  async loadFromURL(url, options2 = {}) {
+    if (typeof url !== "string" || !url) throw new TypeError("loadFromURL requires a URL");
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Unable to load block map (${response.status}): ${url}`);
+    return this.load(await response.json(), options2);
+  }
+  /** Remove this loader's kinematic entries and rendered objects. */
+  dispose() {
+    if (this.collisionSystem && this.collisionEntries.length) {
+      const owned = new Set(this.collisionEntries);
+      this.collisionSystem.staticEntries = this.collisionSystem.staticEntries.filter((entry) => !owned.has(entry));
+      this.collisionSystem._staticGrid?.forEach((cell, key, grid) => {
+        const remaining = cell.filter((entry) => !owned.has(entry));
+        if (remaining.length) grid.set(key, remaining);
+        else grid.delete(key);
+      });
+    }
+    for (const object of this.objects) {
+      if (object?.name) this.engine.removeSceneObjectByName?.(object.name);
+    }
+    this.objects.length = 0;
+    this.collisionEntries.length = 0;
+    this.map = null;
+  }
+};
+var block_loader_default = BlockLoader;
+
+// src/engine/procedures/scene-map-loader.js
+var SceneMapLoader = class {
+  constructor(engine, meshes = {}, options2 = {}) {
+    if (!engine || typeof engine.addMeshObj !== "function" || typeof engine.addProceduralMeshObj !== "function") {
+      throw new TypeError("SceneMapLoader requires a MatrixEngineWGPU instance");
+    }
+    this.engine = engine;
+    this.meshes = meshes;
+    this.options = options2;
+    this.blockLoader = null;
+    this.terrainObjects = [];
+    this.blockObjects = [];
+    this.map = null;
+  }
+  async _readSource(source, label) {
+    if (source == null) return null;
+    if (typeof source === "object" && !(source instanceof URL)) return source;
+    const response = await fetch(source);
+    if (!response.ok) {
+      throw new Error(`Unable to load ${label}: ${response.status}`);
+    }
+    return response.json();
+  }
+  _normalizeScene(blockingData, terrainData) {
+    const volumes = Array.isArray(blockingData) ? blockingData : blockingData?.volumes ?? blockingData?.blocking?.volumes ?? blockingData?.blocks ?? [];
+    let terrains = [];
+    if (Array.isArray(terrainData)) {
+      terrains = terrainData;
+    } else if (Array.isArray(terrainData?.terrains)) {
+      terrains = terrainData.terrains;
+    } else if (Array.isArray(terrainData?.terrain)) {
+      terrains = terrainData.terrain;
+    } else if (Array.isArray(terrainData?.heights)) {
+      terrains = [terrainData];
+    }
+    return {
+      ...blockingData && !Array.isArray(blockingData) ? blockingData : {},
+      ...terrainData && !Array.isArray(terrainData) ? terrainData : {},
+      volumes,
+      terrains
+    };
+  }
+  /**
+   * Load a combined scene JSON or the two legacy JSON exports.
+   *
+   * @param {object} sources
+   * @param {string|URL|object} [sources.url] Combined scene JSON URL or data
+   * @param {string|URL|object} [sources.data] Already parsed combined scene
+   * @param {string|URL|object} [sources.blockingMap] Legacy blocking export
+   * @param {string|URL|object} [sources.terrain] Legacy terrain export
+   * @param {object} [sources.blockingOptions] BlockLoader options
+   * @param {object} [sources.terrainOptions] Terrain material/physics options
+   * @param {object} [sources.spawn] X/Z position used to sample initial terrain height
+   */
+  async load(sources = {}) {
+    const settings = { ...this.options, ...sources };
+    let sceneData;
+    if (settings.data) {
+      sceneData = settings.data;
+    } else if (settings.url) {
+      sceneData = await this._readSource(settings.url, "scene map JSON");
+    } else if (settings.blockingMap || settings.terrain) {
+      const [blockingData, terrainData] = await Promise.all([
+        this._readSource(settings.blockingMap, "blocking map JSON"),
+        this._readSource(settings.terrain, "terrain JSON")
+      ]);
+      sceneData = this._normalizeScene(blockingData, terrainData);
+    } else {
+      throw new TypeError("SceneMapLoader.load requires url, data, blockingMap, or terrain");
+    }
+    const scene = this._normalizeScene(sceneData, sceneData);
+    if (scene.volumes.length === 0 && scene.terrains.length === 0) {
+      throw new Error("Scene map contains neither blocking volumes nor terrains");
+    }
+    const blockingOptions = {
+      mode: "physics",
+      mass: 0,
+      ...settings.blockingOptions || {}
+    };
+    const terrainOptions = settings.terrainOptions || {};
+    const spawn = settings.spawn || { x: 0, z: -10 };
+    let spawnHeight = 0;
+    this.blockObjects = [];
+    this.terrainObjects = [];
+    this.map = scene;
+    if (scene.volumes.length > 0) {
+      if (!this.meshes.cube) {
+        throw new Error("SceneMapLoader needs meshes.cube when the scene contains blocking volumes");
+      }
+      this.blockLoader = new block_loader_default(
+        this.engine,
+        this.meshes.cube,
+        settings.collisionSystem || null
+      );
+      const blockResult = this.blockLoader.load(
+        { volumes: scene.volumes },
+        blockingOptions
+      );
+      this.blockObjects = blockResult.objects;
+    }
+    for (let i = 0; i < scene.terrains.length; i++) {
+      const terrain = scene.terrains[i];
+      const columns = Number(terrain.cols ?? Number(terrain.segmentsX) + 1);
+      const rows = Number(terrain.rows ?? Number(terrain.segmentsZ) + 1);
+      const elementSizeX = Number(terrain.cellSizeX);
+      const elementSizeZ = Number(terrain.cellSizeZ);
+      const terrainName = terrain.name || terrain.id || i;
+      if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 2 || rows < 2 || !Array.isArray(terrain.heights) || terrain.heights.length !== columns * rows) {
+        throw new Error(`Invalid exported heightfield grid: ${terrainName}`);
+      }
+      if (!Number.isFinite(elementSizeX) || elementSizeX <= 0 || !Number.isFinite(elementSizeZ) || elementSizeZ <= 0 || Math.abs(elementSizeX - elementSizeZ) > 1e-4) {
+        throw new Error("Heightfields currently require matching positive X/Z cell sizes");
+      }
+      const rawHeightScale = Number(terrain.heightScale);
+      const heightScale = Number.isFinite(rawHeightScale) ? rawHeightScale : 1;
+      const heightData = Float32Array.from(terrain.heights, (value) => Number(value) * heightScale);
+      const vertexColorsEnabled = terrain.material?.vertexColorsEnabled !== false;
+      let vertexColors = null;
+      const exportedVertexColors = terrain.material?.vertexColors;
+      if (vertexColorsEnabled && terrain.material?.colorMode === "height-gradient-vertex-colors") {
+        const expectedCount = columns * rows;
+        if (!exportedVertexColors || exportedVertexColors.count !== expectedCount || !Array.isArray(exportedVertexColors.data) || exportedVertexColors.data.length !== expectedCount * 4) {
+          throw new Error(`Invalid terrain vertex colors for ${terrainName}: expected ${expectedCount} RGBA colors`);
+        }
+        vertexColors = Float32Array.from(exportedVertexColors.data);
+      }
+      const positionArray = terrain.position || [0, 0, 0];
+      const rotationArray = terrain.rotationDeg || [0, 0, 0];
+      const position = {
+        x: Number(positionArray[0]) || 0,
+        y: Number(positionArray[1]) || 0,
+        z: Number(positionArray[2]) || 0
+      };
+      const rotation3 = {
+        x: Number(rotationArray[0]) || 0,
+        y: Number(rotationArray[1]) || 0,
+        z: Number(rotationArray[2]) || 0
+      };
+      const exportedMaterial = terrain.material?.materialParameters || {};
+      const exportedAmbient = exportedMaterial.ambientColor || { r: 0.5, g: 0.5, b: 0.5 };
+      const materialOptions = terrainOptions.material || {};
+      const physicsOptions = terrainOptions.physics || {};
+      const elementSize = elementSizeX;
+      const terrainChunks = terrain.chunking?.enabled === true && Array.isArray(terrain.chunks) ? terrain.chunks : null;
+      if (terrainChunks?.length) {
+        for (const chunk of terrainChunks) {
+          const geometry = chunk.geometry;
+          const chunkColumns = Number(chunk.vertexDimensions?.cols ?? Number(chunk.gridCells?.x) + 1);
+          const chunkRows = Number(chunk.vertexDimensions?.rows ?? Number(chunk.gridCells?.z) + 1);
+          const chunkVertexCount = chunkColumns * chunkRows;
+          if (!geometry || !Array.isArray(geometry.positions) || geometry.positions.length !== chunkVertexCount * 3 || !Array.isArray(geometry.normals) || geometry.normals.length !== chunkVertexCount * 3 || !Array.isArray(geometry.uvs) || geometry.uvs.length !== chunkVertexCount * 2 || !Array.isArray(geometry.indices) || !Number.isInteger(chunkColumns) || !Number.isInteger(chunkRows) || chunkColumns < 2 || chunkRows < 2) {
+            throw new Error(`Invalid exported terrain chunk: ${chunk.id || terrainName}`);
+          }
+          const bounds = chunk.boundingBox;
+          const center = bounds?.center;
+          if (!Array.isArray(center) || center.length < 3) {
+            throw new Error(`Terrain chunk is missing world-space bounds: ${chunk.id || terrainName}`);
+          }
+          const chunkPosition = { x: Number(center[0]), y: 0, z: Number(center[2]) };
+          const chunkHeightData = new Float32Array(chunkVertexCount);
+          for (let vertex = 0; vertex < chunkVertexCount; vertex++) {
+            chunkHeightData[vertex] = Number(geometry.positions[vertex * 3 + 1]);
+          }
+          const halfChunkX = (chunkColumns - 1) * elementSize * 0.5;
+          const halfChunkZ = (chunkRows - 1) * elementSize * 0.5;
+          let maxAbsHeight = 0;
+          for (const height of chunkHeightData) {
+            maxAbsHeight = Math.max(maxAbsHeight, Math.abs(height));
+          }
+          const chunkRadius = Math.hypot(halfChunkX, maxAbsHeight, halfChunkZ);
+          const rawChunkColors = vertexColorsEnabled ? chunk.vertexColors?.data ?? geometry.vertexColors?.data : null;
+          const chunkColors = rawChunkColors?.length === chunkVertexCount * 4 ? Float32Array.from(rawChunkColors) : null;
+          const chunkMesh = this.engine.addProceduralMeshObj({
+            name: `scene-terrain-chunk-${chunk.id || this.terrainObjects.length}`,
+            position: chunkPosition,
+            rotation: { x: 0, y: 0, z: 0 },
+            scale: [1, 1, 1],
+            geometryA: {
+              type: "heightfield",
+              size: 1,
+              segments: chunkColumns - 1,
+              options: {
+                heightData: chunkHeightData,
+                columns: chunkColumns,
+                rows: chunkRows,
+                elementSize
+              }
+            },
+            vertexColorsEnabled,
+            vertexColors: chunkColors,
+            // An empty texture list prevents addProceduralMeshObj from injecting
+            // its default image when vertex colors are the terrain's base color.
+            // Explicit terrain texture paths still work and are multiplied by vertex colors.
+            texturesPaths: terrainOptions.texturesPaths ?? terrain.texturesPaths ?? (chunkColors ? [] : void 0),
+            material: {
+              type: "standard",
+              ...materialOptions,
+              metalness: Number(materialOptions.metalness ?? exportedMaterial.metalness ?? 1.5),
+              roughness: Number(materialOptions.roughness ?? exportedMaterial.roughness ?? 1.5),
+              ambientColor: materialOptions.ambientColor || [
+                Number(exportedAmbient.r ?? 1.5),
+                Number(exportedAmbient.g ?? 1.5),
+                Number(exportedAmbient.b ?? 1.5)
+              ]
+            },
+            physics: {
+              enabled: physicsOptions.enabled ?? terrain.physics?.enabled !== false,
+              geometry: "Heightfield",
+              heightData: chunkHeightData,
+              columns: chunkColumns,
+              rows: chunkRows,
+              elementSize,
+              mass: 0,
+              friction: Number(physicsOptions.friction ?? 0.9)
+            },
+            raycast: terrainOptions.raycast || { enabled: true, radius: 1 }
+          });
+          chunkMesh.boundingSphere = {
+            center: [0, 0, 0],
+            radius: chunkRadius
+          };
+          this.terrainObjects.push(chunkMesh);
+        }
+      } else {
+        const terrainMesh = this.engine.addProceduralMeshObj({
+          name: `scene-heightfield-${terrain.id || i}`,
+          position,
+          rotation: rotation3,
+          scale: terrainOptions.scale || [1, 1, 1],
+          geometryA: {
+            type: "heightfield",
+            size: 1,
+            segments: columns - 1,
+            options: { heightData, columns, rows, elementSize }
+          },
+          vertexColorsEnabled,
+          vertexColors,
+          // Keep the default texture for ordinary terrain, but use the neutral
+          // 1x1 white texture when vertex colors are the only color source.
+          texturesPaths: terrainOptions.texturesPaths ?? terrain.texturesPaths ?? (vertexColors ? [] : void 0),
+          material: {
+            type: "standard",
+            ...materialOptions,
+            metalness: Number(materialOptions.metalness ?? exportedMaterial.metalness ?? 1.5),
+            roughness: Number(materialOptions.roughness ?? exportedMaterial.roughness ?? 1.5),
+            ambientColor: materialOptions.ambientColor || [
+              Number(exportedAmbient.r ?? 1.5),
+              Number(exportedAmbient.g ?? 1.5),
+              Number(exportedAmbient.b ?? 1.5)
+            ]
+          },
+          physics: {
+            enabled: physicsOptions.enabled ?? terrain.physics?.enabled !== false,
+            geometry: "Heightfield",
+            heightData,
+            columns,
+            rows,
+            elementSize,
+            mass: Number(physicsOptions.mass ?? terrain.physics?.mass ?? 0),
+            friction: Number(physicsOptions.friction ?? 0.9)
+          },
+          raycast: terrainOptions.raycast || { enabled: true, radius: 1 }
+        });
+        this.terrainObjects.push(terrainMesh);
+      }
+      if (i === 0) {
+        const spawnX = Number(spawn.x) || 0;
+        const spawnZ = Number(spawn.z) || 0;
+        const sampleX = Math.max(0, Math.min(
+          columns - 1,
+          (spawnX - position.x) / elementSize + (columns - 1) * 0.5
+        ));
+        const sampleZ = Math.max(0, Math.min(
+          rows - 1,
+          (spawnZ - position.z) / elementSize + (rows - 1) * 0.5
+        ));
+        const x0 = Math.floor(sampleX), z0 = Math.floor(sampleZ);
+        const x1 = Math.min(columns - 1, x0 + 1), z1 = Math.min(rows - 1, z0 + 1);
+        const tx = sampleX - x0, tz = sampleZ - z0;
+        const h00 = heightData[z0 * columns + x0], h10 = heightData[z0 * columns + x1];
+        const h01 = heightData[z1 * columns + x0], h11 = heightData[z1 * columns + x1];
+        const h0 = h00 + (h10 - h00) * tx;
+        const h1 = h01 + (h11 - h01) * tx;
+        spawnHeight = position.y + h0 + (h1 - h0) * tz;
+      }
+    }
+    const allObjects = [...this.blockObjects, ...this.terrainObjects];
+    await Promise.all(allObjects.map((object) => object?.ready));
+    return {
+      spawnHeight,
+      terrainCount: this.terrainObjects.length,
+      blockCount: this.blockObjects.length,
+      terrainObjects: this.terrainObjects,
+      blockObjects: this.blockObjects,
+      objects: allObjects,
+      map: scene
+    };
+  }
+  dispose() {
+    this.blockLoader?.dispose();
+    for (const object of this.terrainObjects) {
+      if (object?.name) this.engine.removeSceneObjectByName?.(object.name);
+    }
+    this.blockLoader = null;
+    this.blockObjects.length = 0;
+    this.terrainObjects.length = 0;
+    this.map = null;
+  }
+};
+var scene_map_loader_default = SceneMapLoader;
+
 // examples/games/barbarian-road-machines/map-trace.js
 var ground1;
 var BRM_WORLD_CONFIG = {
@@ -46757,14 +47152,14 @@ var BRM_WORLD_CONFIG = {
   HALF_GRID: 3,
   CHUNK_CELLS: 24,
   ELEMENT_SIZE: 6,
-  CHUNK_WORLD: 24 * 6,
-  // 144m per chunk -> 1008m x 1008m active sliding window
+  CHUNK_WORLD: 24 * 6, // 144m per chunk -> 1008m x 1008m active sliding window
   ROAD_HALF_WIDTH: 11.5,
   SHOULDER_WIDTH: 5.5,
   BASE_ROAD_Y: 6.5,
   DEFAULT_CULL_RAD: 520,
   BIOME_SPAN: 950
 };
+
 var BRM_BIOMES = [
   {
     name: "RED CANYON",
@@ -46779,20 +47174,20 @@ var BRM_BIOMES = [
   {
     name: "SOLAR DUNES",
     sky: { r: 0.28, g: 0.21, b: 0.12, a: 1 },
-    road: [0.2, 0.2, 0.23],
+    road: [0.20, 0.20, 0.23],
     shoulder: [0.87, 0.72, 0.42],
     low: [0.92, 0.76, 0.42],
-    mid: [0.81, 0.6, 0.28],
+    mid: [0.81, 0.60, 0.28],
     high: [0.96, 0.85, 0.58],
-    cliff: [0.58, 0.38, 0.2]
+    cliff: [0.58, 0.38, 0.20]
   },
   {
     name: "HIGHLAND PASS",
     sky: { r: 0.14, g: 0.22, b: 0.29, a: 1 },
-    road: [0.19, 0.2, 0.22],
+    road: [0.19, 0.20, 0.22],
     shoulder: [0.49, 0.47, 0.37],
     low: [0.26, 0.48, 0.23],
-    mid: [0.2, 0.37, 0.19],
+    mid: [0.20, 0.37, 0.19],
     high: [0.54, 0.56, 0.53],
     cliff: [0.35, 0.34, 0.33]
   },
@@ -46802,76 +47197,101 @@ var BRM_BIOMES = [
     road: [0.23, 0.26, 0.31],
     shoulder: [0.64, 0.71, 0.78],
     low: [0.52, 0.62, 0.72],
-    mid: [0.7, 0.79, 0.88],
+    mid: [0.70, 0.79, 0.88],
     high: [0.92, 0.95, 0.99],
-    cliff: [0.34, 0.41, 0.5]
+    cliff: [0.34, 0.41, 0.50]
   }
 ];
-function _brmSmoothstep(edge0, edge1, x2) {
-  const t2 = Math.max(0, Math.min(1, (x2 - edge0) / (edge1 - edge0)));
-  return t2 * t2 * (3 - 2 * t2);
+
+function _brmSmoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
 }
-function _brmLerp(a, b, t2) {
-  return a + (b - a) * t2;
+
+function _brmLerp(a, b, t) {
+  return a + (b - a) * t;
 }
-function _brmHash2(x2, z) {
-  const s = Math.sin(x2 * 127.1 + z * 311.7) * 43758.5453123;
+
+function _brmHash2(x, z) {
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
+
 function sampleRoadCenterX(wz) {
+  // Smooth ease-in near spawn so the start straight is dead-ahead and dramatic
   const leadIn = _brmSmoothstep(20, 140, Math.abs(wz));
-  const raw = Math.sin(wz * 44e-4) * 62 + Math.sin(wz * 19e-4 + 0.9) * 38 + Math.cos(wz * 95e-5 - 0.6) * 20 - 20 * Math.cos(-0.6);
+  const raw = Math.sin(wz * 0.0044) * 62 + Math.sin(wz * 0.0019 + 0.9) * 38 + Math.cos(wz * 0.00095 - 0.6) * 20 - 20 * Math.cos(-0.6);
   return raw * leadIn;
 }
+
 function sampleRoadTangentYawDeg(wz) {
-  const eps = 2;
+  const eps = 2.0;
   const x0 = sampleRoadCenterX(wz + eps);
   const x1 = sampleRoadCenterX(wz - eps);
   const dx = x1 - x0;
   const dz = -2 * eps;
+  // Car local +Z points along yaw; at yaw=180 car faces -Z.
   return Math.atan2(dx, dz) * (180 / Math.PI);
 }
+
 function sampleRoadElevation(wz) {
   const leadIn = _brmSmoothstep(10, 120, Math.abs(wz));
-  const hills = Math.sin(wz * 68e-4) * 5.2 + Math.sin(wz * 0.0155 + 0.7) * 2.1 + Math.cos(wz * 28e-4) * 3.4 - 3.4;
+  const hills =
+    Math.sin(wz * 0.0068) * 5.2 +
+    Math.sin(wz * 0.0155 + 0.7) * 2.1 +
+    Math.cos(wz * 0.0028) * 3.4 -
+    3.4;
   return BRM_WORLD_CONFIG.BASE_ROAD_Y + hills * leadIn;
 }
+
 function getBiomeBlend(wz) {
-  const dist2 = Math.max(0, -wz);
-  const pos2 = dist2 / BRM_WORLD_CONFIG.BIOME_SPAN;
-  const idx0 = Math.floor(pos2) % BRM_BIOMES.length;
+  const dist = Math.max(0, -wz);
+  const pos = dist / BRM_WORLD_CONFIG.BIOME_SPAN;
+  const idx0 = Math.floor(pos) % BRM_BIOMES.length;
   const idx1 = (idx0 + 1) % BRM_BIOMES.length;
-  const frac = pos2 - Math.floor(pos2);
-  const blend = _brmSmoothstep(0.68, 1, frac);
+  const frac = pos - Math.floor(pos);
+  const blend = _brmSmoothstep(0.68, 1.0, frac);
   return { a: BRM_BIOMES[idx0], b: BRM_BIOMES[idx1], t: blend, index: idx0, name: blend > 0.5 ? BRM_BIOMES[idx1].name : BRM_BIOMES[idx0].name };
 }
+
 function sampleWorldHeight(wx, wz) {
   const roadX = sampleRoadCenterX(wz);
   const roadY = sampleRoadElevation(wz);
   const distFromRoad = Math.abs(wx - roadX);
+
   const hw = BRM_WORLD_CONFIG.ROAD_HALF_WIDTH;
   const sw = BRM_WORLD_CONFIG.SHOULDER_WIDTH;
   const roadBlend = _brmSmoothstep(hw, hw + sw + 22, distFromRoad);
-  const macro = Math.sin(wx * 0.012 + wz * 9e-3) * 9.5 + Math.cos(wx * 8e-3 - wz * 0.011) * 8 + Math.sin(wx * 0.021 - wz * 0.017 + 1.3) * 3.4;
-  const ridge = Math.pow(Math.abs(Math.sin(wx * 62e-4 + Math.cos(wz * 52e-4) * 1.4)), 1.6) * 20;
-  const canyonWall = _brmSmoothstep(hw + 18, hw + 135, distFromRoad) * (10 + Math.abs(Math.sin(wz * 85e-4 + wx * 4e-3)) * 24);
+
+  // Rolling dunes / canyon walls / ridges outside the highway corridor
+  const macro =
+    Math.sin(wx * 0.012 + wz * 0.009) * 9.5 +
+    Math.cos(wx * 0.008 - wz * 0.011) * 8.0 +
+    Math.sin((wx * 0.021 - wz * 0.017) + 1.3) * 3.4;
+  const ridge = Math.pow(Math.abs(Math.sin(wx * 0.0062 + Math.cos(wz * 0.0052) * 1.4)), 1.6) * 20.0;
+  const canyonWall = _brmSmoothstep(hw + 18, hw + 135, distFromRoad) * (10.0 + Math.abs(Math.sin(wz * 0.0085 + wx * 0.004)) * 24.0);
   const rawOffroad = Math.max(2.2, roadY + macro * 0.85 + ridge * 0.55 + canyonWall - 3.5);
+
+  // Subtle camber on roadbed for smooth stable driving
   const camber = (1 - _brmSmoothstep(0, hw, distFromRoad)) * 0.12;
   const h = _brmLerp(roadY + camber, rawOffroad, roadBlend);
-  return Math.max(2, h);
+  // Always stay safely above the worker's default flat ground box at y = -1
+  return Math.max(2.0, h);
 }
+
 function sampleWorldNormal(wx, wz) {
-  const eps = 2;
+  const eps = 2.0;
   const hL = sampleWorldHeight(wx - eps, wz);
   const hR = sampleWorldHeight(wx + eps, wz);
   const hD = sampleWorldHeight(wx, wz - eps);
   const hU = sampleWorldHeight(wx, wz + eps);
   const nx = hL - hR;
-  const ny = 2 * eps;
+  const ny = 2.0 * eps;
   const nz = hD - hU;
-  const invLen = 1 / (Math.hypot(nx, ny, nz) || 1);
+  const invLen = 1.0 / (Math.hypot(nx, ny, nz) || 1.0);
   return [nx * invLen, ny * invLen, nz * invLen];
 }
+
 function sampleWorldColor(wx, wz, h, ny) {
   const roadX = sampleRoadCenterX(wz);
   const distFromRoad = Math.abs(wx - roadX);
@@ -46883,75 +47303,85 @@ function sampleWorldColor(wx, wz, h, ny) {
     _brmLerp(biome.a[k][1], biome.b[k][1], biome.t),
     _brmLerp(biome.a[k][2], biome.b[k][2], biome.t)
   ];
+
+  // Crisp subtle road surface & centerline glow bands
   if (distFromRoad < hw) {
     const base = pick("road");
     const edgeFactor = _brmSmoothstep(hw - 2.6, hw - 0.6, distFromRoad);
-    const centerDash = distFromRoad < 1.9 && Math.sin(wz * 0.32) > 0.15 ? 1 : 0;
+    const centerDash = distFromRoad < 1.9 && (Math.sin(wz * 0.32) > 0.15) ? 1 : 0;
     const grain = (_brmHash2(Math.floor(wx * 0.5), Math.floor(wz * 0.5)) - 0.5) * 0.04;
-    let r3 = base[0] + grain;
-    let g2 = base[1] + grain;
-    let b2 = base[2] + grain;
+    let r = base[0] + grain;
+    let g = base[1] + grain;
+    let b = base[2] + grain;
     if (centerDash) {
-      r3 = _brmLerp(r3, 0.96, 0.85);
-      g2 = _brmLerp(g2, 0.72, 0.85);
-      b2 = _brmLerp(b2, 0.16, 0.85);
+      r = _brmLerp(r, 0.96, 0.85);
+      g = _brmLerp(g, 0.72, 0.85);
+      b = _brmLerp(b, 0.16, 0.85);
     } else if (edgeFactor > 0.25) {
-      r3 = _brmLerp(r3, 0.92, edgeFactor * 0.7);
-      g2 = _brmLerp(g2, 0.88, edgeFactor * 0.7);
-      b2 = _brmLerp(b2, 0.8, edgeFactor * 0.7);
+      r = _brmLerp(r, 0.92, edgeFactor * 0.7);
+      g = _brmLerp(g, 0.88, edgeFactor * 0.7);
+      b = _brmLerp(b, 0.80, edgeFactor * 0.7);
     }
-    return [Math.min(1, Math.max(0.05, r3)), Math.min(1, Math.max(0.05, g2)), Math.min(1, Math.max(0.05, b2)), 1];
+    return [Math.min(1, Math.max(0.05, r)), Math.min(1, Math.max(0.05, g)), Math.min(1, Math.max(0.05, b)), 1];
   }
+
+  // Shoulder gravel transition
   if (distFromRoad < hw + sw) {
-    const t2 = _brmSmoothstep(hw, hw + sw, distFromRoad);
+    const t = _brmSmoothstep(hw, hw + sw, distFromRoad);
     const sh = pick("shoulder");
-    const lo2 = pick("low");
+    const lo = pick("low");
     return [
-      _brmLerp(sh[0], lo2[0], t2),
-      _brmLerp(sh[1], lo2[1], t2),
-      _brmLerp(sh[2], lo2[2], t2),
+      _brmLerp(sh[0], lo[0], t),
+      _brmLerp(sh[1], lo[1], t),
+      _brmLerp(sh[2], lo[2], t),
       1
     ];
   }
+
+  // Terrain elevation + slope shading
   const lo = pick("low");
   const mid = pick("mid");
   const hi = pick("high");
   const cliff = pick("cliff");
   const elevT = _brmSmoothstep(6, 22, h);
   const peakT = _brmSmoothstep(22, 46, h);
-  let r2 = _brmLerp(lo[0], mid[0], elevT);
+  let r = _brmLerp(lo[0], mid[0], elevT);
   let g = _brmLerp(lo[1], mid[1], elevT);
   let b = _brmLerp(lo[2], mid[2], elevT);
-  r2 = _brmLerp(r2, hi[0], peakT);
+  r = _brmLerp(r, hi[0], peakT);
   g = _brmLerp(g, hi[1], peakT);
   b = _brmLerp(b, hi[2], peakT);
+
   const slopeT = _brmSmoothstep(0.92, 0.62, ny);
-  r2 = _brmLerp(r2, cliff[0], slopeT * 0.85);
+  r = _brmLerp(r, cliff[0], slopeT * 0.85);
   g = _brmLerp(g, cliff[1], slopeT * 0.85);
   b = _brmLerp(b, cliff[2], slopeT * 0.85);
+
+  // Subtle strata banding for huge scale feel
   const strata = Math.sin(h * 0.65 + wx * 0.02) * 0.045;
   return [
-    Math.min(1, Math.max(0.04, r2 + strata)),
+    Math.min(1, Math.max(0.04, r + strata)),
     Math.min(1, Math.max(0.04, g + strata)),
     Math.min(1, Math.max(0.04, b + strata)),
     1
   ];
 }
+
 function createProceduralTerrainTextureUrl() {
   try {
-    const size2 = 128;
+    const size = 128;
     const canvas = document.createElement("canvas");
-    canvas.width = size2;
-    canvas.height = size2;
+    canvas.width = size;
+    canvas.height = size;
     const ctx = canvas.getContext("2d");
-    const img = ctx.createImageData(size2, size2);
+    const img = ctx.createImageData(size, size);
     const d = img.data;
-    for (let y2 = 0; y2 < size2; y2++) {
-      for (let x2 = 0; x2 < size2; x2++) {
-        const idx = (y2 * size2 + x2) * 4;
-        const n2 = _brmHash2(x2, y2);
-        const macro = Math.sin(x2 * 0.24) * Math.cos(y2 * 0.24) * 10;
-        const v = Math.min(255, Math.max(198, Math.round(230 + (n2 - 0.5) * 34 + macro)));
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const n = _brmHash2(x, y);
+        const macro = Math.sin(x * 0.24) * Math.cos(y * 0.24) * 10;
+        const v = Math.min(255, Math.max(198, Math.round(230 + (n - 0.5) * 34 + macro)));
         d[idx] = v;
         d[idx + 1] = v;
         d[idx + 2] = Math.min(255, Math.max(195, v - 2));
@@ -46964,6 +47394,7 @@ function createProceduralTerrainTextureUrl() {
     return null;
   }
 }
+
 function buildChunkPayload(cx, cz, reuse) {
   const cells = BRM_WORLD_CONFIG.CHUNK_CELLS;
   const cols = cells + 1;
@@ -46974,12 +47405,15 @@ function buildChunkPayload(cx, cz, reuse) {
   const centerX = cx * worldSize;
   const centerZ = cz * worldSize;
   const vertCount = cols * rows;
+
   const heightData = reuse?.heightData || new Float32Array(vertCount);
   const vertices = reuse?.vertices || new Float32Array(vertCount * 3);
   const normals = reuse?.normals || new Float32Array(vertCount * 3);
   const vertexColors = reuse?.vertexColors || new Float32Array(vertCount * 4);
+
   let minHeight = Infinity;
   let maxHeight = -Infinity;
+
   for (let iz = 0; iz < rows; iz++) {
     const localZ = iz * elem - half;
     const wz = centerZ + localZ;
@@ -46991,15 +47425,18 @@ function buildChunkPayload(cx, cz, reuse) {
       heightData[i] = h;
       if (h < minHeight) minHeight = h;
       if (h > maxHeight) maxHeight = h;
+
       const v3 = i * 3;
       vertices[v3] = localX;
       vertices[v3 + 1] = h;
       vertices[v3 + 2] = localZ;
-      const n2 = sampleWorldNormal(wx, wz);
-      normals[v3] = n2[0];
-      normals[v3 + 1] = n2[1];
-      normals[v3 + 2] = n2[2];
-      const c = sampleWorldColor(wx, wz, h, n2[1]);
+
+      const n = sampleWorldNormal(wx, wz);
+      normals[v3] = n[0];
+      normals[v3 + 1] = n[1];
+      normals[v3 + 2] = n[2];
+
+      const c = sampleWorldColor(wx, wz, h, n[1]);
       const v4 = i * 4;
       vertexColors[v4] = c[0];
       vertexColors[v4 + 1] = c[1];
@@ -47007,9 +47444,11 @@ function buildChunkPayload(cx, cz, reuse) {
       vertexColors[v4 + 3] = c[3];
     }
   }
+
   const midY = (minHeight + maxHeight) * 0.5;
   const halfY = (maxHeight - minHeight) * 0.5;
   const boundingRadius = Math.hypot(half, halfY, half) + 4;
+
   return {
     cx,
     cz,
@@ -47029,12 +47468,13 @@ function buildChunkPayload(cx, cz, reuse) {
     boundingRadius
   };
 }
-var EndlessTerrainWorld = class {
+
+class EndlessTerrainWorld {
   constructor(engine, meshes) {
     this.engine = engine;
     this.meshes = meshes;
     this.slots = [];
-    this.activeKeys = /* @__PURE__ */ new Set();
+    this.activeKeys = new Set();
     this.recycleQueue = [];
     this.centerCX = 0;
     this.centerCZ = 0;
@@ -47051,11 +47491,13 @@ var EndlessTerrainWorld = class {
     };
     this.nextCheckpointIndex = 1;
   }
+
   async init(spawnX, spawnZ) {
     const half = BRM_WORLD_CONFIG.HALF_GRID;
     const worldSize = BRM_WORLD_CONFIG.CHUNK_WORLD;
     this.centerCX = Math.round(spawnX / worldSize);
     this.centerCZ = Math.round(spawnZ / worldSize);
+
     const initPromises = [];
     for (let dz = -half; dz <= half; dz++) {
       for (let dx = -half; dx <= half; dx++) {
@@ -47065,6 +47507,7 @@ var EndlessTerrainWorld = class {
         const payload = buildChunkPayload(cx, cz);
         const key = `${cx},${cz}`;
         this.activeKeys.add(key);
+
         const chunkMesh = this.engine.addProceduralMeshObj({
           name: `endless-chunk-${slotIndex}`,
           material: { type: "standard", share: true },
@@ -47095,6 +47538,7 @@ var EndlessTerrainWorld = class {
         chunkMesh._isStaticTerrainChunk = true;
         chunkMesh._cullCenterOffsetY = payload.cullCenterOffsetY;
         chunkMesh.boundingSphere = { center: [0, payload.cullCenterOffsetY, 0], radius: payload.boundingRadius };
+
         const slot = {
           index: slotIndex,
           cx,
@@ -47115,6 +47559,7 @@ var EndlessTerrainWorld = class {
           }
         };
         this.slots.push(slot);
+
         const p = this.engine.matrixPhysics.addHeightfield({
           heightData: payload.heightData,
           columns: payload.columns,
@@ -47131,6 +47576,7 @@ var EndlessTerrainWorld = class {
         initPromises.push(p);
       }
     }
+
     await Promise.all(initPromises);
     ground1 = this.slots[Math.floor(this.slots.length / 2)]?.mesh || null;
     await this._createRoadProps();
@@ -47145,18 +47591,21 @@ var EndlessTerrainWorld = class {
       world: this
     };
   }
+
   async _createRoadProps() {
     const meshes = this.meshes;
     const phys = this.engine.matrixPhysics;
-    const makeBox = (name2, scale4, tex) => this.engine.addMeshObj({
-      name: name2,
+    const makeBox = (name, scale, tex) => this.engine.addMeshObj({
+      name,
       material: { type: "standard", share: true },
       position: { x: 0, y: -500, z: 0 },
-      scale: scale4,
+      scale,
       texturesPaths: [tex],
       mesh: meshes.cube,
       physics: { enabled: false }
     });
+
+    // Varied real textures for checkpoint pillars & crossbars
     const pillarTexVariants = [
       "./res/textures/dark-rock.webp",
       "./res/textures/metal/metal1.webp",
@@ -47175,7 +47624,10 @@ var EndlessTerrainWorld = class {
       "./res/textures/cube-g1.webp",
       "./res/textures/tex01.webp"
     ];
+
     const physPromises = [];
+
+    // 6 recycled checkpoint arches — EVERY pillar has a real solid static Ammo Cube collider!
     for (let i = 0; i < 6; i++) {
       const pTex = pillarTexVariants[i % pillarTexVariants.length];
       const bTex = barTexVariants[i % barTexVariants.length];
@@ -47213,6 +47665,7 @@ var EndlessTerrainWorld = class {
         rightBodyIdx: -1
       };
       this.props.checkpoints.push(arch);
+
       physPromises.push(
         phys.addStaticBody({
           geometry: "Cube",
@@ -47222,9 +47675,7 @@ var EndlessTerrainWorld = class {
           friction: 0.72,
           restitution: 0.14,
           name: `cp-left-phys-${i}`
-        }).then((idx) => {
-          arch.leftBodyIdx = idx;
-        })
+        }).then((idx) => { arch.leftBodyIdx = idx; })
       );
       physPromises.push(
         phys.addStaticBody({
@@ -47235,11 +47686,11 @@ var EndlessTerrainWorld = class {
           friction: 0.72,
           restitution: 0.14,
           name: `cp-right-phys-${i}`
-        }).then((idx) => {
-          arch.rightBodyIdx = idx;
-        })
+        }).then((idx) => { arch.rightBodyIdx = idx; })
       );
     }
+
+    // 18 pairs of roadside marker beacons with contrasting metal/red variants
     for (let i = 0; i < 18; i++) {
       const tex = i % 2 === 0 ? "./res/textures/white-metal2.webp" : "./res/textures/red1.webp";
       this.props.beacons.push({
@@ -47248,6 +47699,8 @@ var EndlessTerrainWorld = class {
         right: makeBox(`beacon-r-${i}`, [0.45, 2.6, 0.45], tex)
       });
     }
+
+    // 4 nitro boost pads along the highway
     for (let i = 0; i < 4; i++) {
       const pad = makeBox(`boost-pad-${i}`, [4.6, 0.18, 8.5], "./res/textures/matrix.png");
       this.props.boostPads.push({
@@ -47259,9 +47712,11 @@ var EndlessTerrainWorld = class {
         mesh: pad
       });
     }
+
+    // 5 solid ConvexHull jump ramps alternating jumper2.obj (wide mega highway) and jumper1.obj (giant kicker)
     const rampConfigs = [
-      { mesh: meshes.ramp1, scale: [1.4, 1.15, 1.4], label: "highway" },
-      { mesh: meshes.ramp2 || meshes.ramp1, scale: meshes.ramp2 ? [4.8, 1.35, 5.8] : [1.4, 1.15, 1.4], label: "kicker" }
+      { mesh: meshes.ramp1, scale: [3.2, 2.35, 3.4], label: "highway" },
+      { mesh: meshes.ramp2 || meshes.ramp1, scale: meshes.ramp2 ? [6.8, 2.85, 7.6] : [3.2, 2.35, 3.4], label: "kicker" }
     ];
     for (let i = 0; i < 5; i++) {
       const cfg = rampConfigs[i % rampConfigs.length];
@@ -47285,6 +47740,7 @@ var EndlessTerrainWorld = class {
         bodyIdx: -1
       };
       this.props.ramps.push(rampEntry);
+
       const verts = cfg.mesh?.vertices;
       if (verts && verts.length >= 12) {
         physPromises.push(
@@ -47297,14 +47753,14 @@ var EndlessTerrainWorld = class {
             friction: 0.92,
             restitution: 0.04,
             name: `endless-ramp-phys-${cfg.label}-${i}`
-          }).then((idx) => {
-            rampEntry.bodyIdx = idx;
-          })
+          }).then((idx) => { rampEntry.bodyIdx = idx; })
         );
       }
     }
+
     await Promise.all(physPromises);
   }
+
   _placeArch(arch, cpIndex) {
     const wz = -140 - (cpIndex - 1) * 180;
     const wx = sampleRoadCenterX(wz);
@@ -47313,14 +47769,17 @@ var EndlessTerrainWorld = class {
     const yawRad = yawDeg * (Math.PI / 180);
     const cosY = Math.cos(yawRad);
     const sinY = Math.sin(yawRad);
-    const halfSpan = BRM_WORLD_CONFIG.ROAD_HALF_WIDTH + 1;
+    const halfSpan = BRM_WORLD_CONFIG.ROAD_HALF_WIDTH + 1.0;
+
     arch.id = cpIndex;
     arch.wz = wz;
     arch.passed = false;
+
     const lx = wx - halfSpan * cosY;
     const lz = wz + halfSpan * sinY;
     const rx = wx + halfSpan * cosY;
     const rz = wz - halfSpan * sinY;
+
     arch.leftPillar.position.setPosition(lx, wy + 7.5, lz);
     arch.leftPillar.rotation.y = yawDeg;
     arch.rightPillar.position.setPosition(rx, wy + 7.5, rz);
@@ -47329,6 +47788,8 @@ var EndlessTerrainWorld = class {
     arch.topBar.rotation.y = yawDeg;
     arch.orbL.position.setPosition(lx, wy + 16.5, lz);
     arch.orbR.position.setPosition(rx, wy + 16.5, rz);
+
+    // Move real solid Ammo pillar colliders right along with the visual arch
     if (arch.leftBodyIdx >= 0) {
       this.engine.matrixPhysics.setStaticTransform(arch.leftBodyIdx, lx, wy + 7.5, lz, yawDeg);
     }
@@ -47336,7 +47797,9 @@ var EndlessTerrainWorld = class {
       this.engine.matrixPhysics.setStaticTransform(arch.rightBodyIdx, rx, wy + 7.5, rz, yawDeg);
     }
   }
+
   updateProps(carZ) {
+    // Checkpoints every 180m ahead of player
     const baseCp = Math.max(1, Math.floor(Math.max(0, -carZ - 60) / 180) + 1);
     for (let i = 0; i < this.props.checkpoints.length; i++) {
       const arch = this.props.checkpoints[i];
@@ -47345,6 +47808,8 @@ var EndlessTerrainWorld = class {
         this._placeArch(arch, targetCp);
       }
     }
+
+    // Roadside guide beacons every 36m ahead of player
     const baseBeacon = Math.floor((carZ + 72) / 36);
     const edgeOffset = BRM_WORLD_CONFIG.ROAD_HALF_WIDTH + 1.4;
     for (let i = 0; i < this.props.beacons.length; i++) {
@@ -47361,13 +47826,15 @@ var EndlessTerrainWorld = class {
       b.left.position.setPosition(lx, sampleWorldHeight(lx, lz) + 2.2, lz);
       b.right.position.setPosition(rx, sampleWorldHeight(rx, rz) + 2.2, rz);
     }
+
+    // Boost pads every 210m
     const basePad = Math.max(0, Math.floor(Math.max(0, -carZ - 40) / 210));
     for (let i = 0; i < this.props.boostPads.length; i++) {
       const pad = this.props.boostPads[i];
       const slotId = basePad + i;
       const wz = -105 - slotId * 210;
       if (Math.abs(pad.wz - wz) > 1) {
-        const laneShift = (slotId % 3 - 1) * 4.5;
+        const laneShift = ((slotId % 3) - 1) * 4.5;
         const wx = sampleRoadCenterX(wz) + laneShift;
         const wy = sampleWorldHeight(wx, wz);
         pad.wz = wz;
@@ -47379,38 +47846,44 @@ var EndlessTerrainWorld = class {
       }
       if (pad.cooldown > 0) pad.cooldown -= 1;
     }
+
+    // Physical ConvexHull jump ramps every 240m
     const baseRamp = Math.max(0, Math.floor(Math.max(0, -carZ - 50) / 240));
     for (let i = 0; i < this.props.ramps.length; i++) {
-      const r2 = this.props.ramps[i];
+      const r = this.props.ramps[i];
       const slotId = baseRamp + i;
       const wz = -160 - slotId * 240;
-      if (Math.abs(r2.wz - wz) > 1) {
-        const laneShift = slotId % 2 === 0 ? -3 : 3;
+      if (Math.abs(r.wz - wz) > 1) {
+        const laneShift = ((slotId % 2) === 0 ? -3.0 : 3.0);
         const wx = sampleRoadCenterX(wz) + laneShift;
         const wy = sampleWorldHeight(wx, wz);
         const yawDeg = sampleRoadTangentYawDeg(wz) - 180;
-        r2.wz = wz;
-        r2.wx = wx;
-        r2.wy = wy;
-        r2.cooldown = 0;
-        r2.mesh.position.setPosition(wx, wy - 0.1, wz);
-        r2.mesh.rotation.y = yawDeg;
-        if (r2.bodyIdx >= 0) {
-          this.engine.matrixPhysics.setStaticTransform(r2.bodyIdx, wx, wy - 0.1, wz, yawDeg);
+        r.wz = wz;
+        r.wx = wx;
+        r.wy = wy;
+        r.cooldown = 0;
+        r.mesh.position.setPosition(wx, wy - 0.1, wz);
+        r.mesh.rotation.y = yawDeg;
+        if (r.bodyIdx >= 0) {
+          this.engine.matrixPhysics.setStaticTransform(r.bodyIdx, wx, wy - 0.1, wz, yawDeg);
         }
       }
-      if (r2.cooldown > 0) r2.cooldown -= 1;
+      if (r.cooldown > 0) r.cooldown -= 1;
     }
   }
+
   streamAround(carX, carZ) {
     const worldSize = BRM_WORLD_CONFIG.CHUNK_WORLD;
     const half = BRM_WORLD_CONFIG.HALF_GRID;
     const newCX = Math.round(carX / worldSize);
     const newCZ = Math.round(carZ / worldSize);
+
     if (newCX !== this.centerCX || newCZ !== this.centerCZ) {
       this.centerCX = newCX;
       this.centerCZ = newCZ;
-      const desiredKeys = /* @__PURE__ */ new Set();
+
+      // Determine which grid coordinates are desired
+      const desiredKeys = new Set();
       const missingCoords = [];
       for (let dz = -half; dz <= half; dz++) {
         for (let dx = -half; dx <= half; dx++) {
@@ -47428,13 +47901,18 @@ var EndlessTerrainWorld = class {
           }
         }
       }
+
       missingCoords.sort((a, b) => a.distSq - b.distSq);
+
+      // Find recyclable slots outside the desired window
       const freeSlots = [];
       for (const slot of this.slots) {
         if (!desiredKeys.has(slot.key) && !slot.busy) {
           freeSlots.push(slot);
         }
       }
+
+      // Queue pair assignments (closest missing coords first)
       const pendingTargets = new Set(this.recycleQueue.map((j) => j.targetKey));
       for (const target of missingCoords) {
         if (pendingTargets.has(target.key)) continue;
@@ -47449,12 +47927,15 @@ var EndlessTerrainWorld = class {
         pendingTargets.add(target.key);
       }
     }
+
+    // Recycle up to 2 chunks per frame for buttery-smooth frame times
     let processed = 0;
     while (processed < 2 && this.recycleQueue.length > 0) {
       const job = this.recycleQueue.shift();
       const { slot, targetCX, targetCZ, targetKey } = job;
       if (slot.busy || slot.bodyIdx < 0) continue;
       if (this.activeKeys.has(targetKey)) continue;
+
       slot.busy = true;
       const oldKey = slot.key;
       this.activeKeys.delete(oldKey);
@@ -47462,12 +47943,17 @@ var EndlessTerrainWorld = class {
       slot.cx = targetCX;
       slot.cz = targetCZ;
       slot.key = targetKey;
+
       const payload = buildChunkPayload(targetCX, targetCZ, slot.buffers);
       slot.cullCenterX = payload.centerX;
       slot.cullCenterY = payload.cullCenterOffsetY;
       slot.cullCenterZ = payload.centerZ;
       slot.cullRadius = payload.boundingRadius;
+
+      // Update WebGPU buffers in-place (zero allocation, zero indirect slot leak)
       slot.mesh.updateTerrainChunkBuffers(payload);
+
+      // Update Ammo heightfield in-place (zero WASM leak, preserves all body indices)
       this.engine.matrixPhysics.replaceHeightfield(slot.bodyIdx, {
         heightData: payload.heightData,
         columns: payload.columns,
@@ -47481,33 +47967,40 @@ var EndlessTerrainWorld = class {
       }).finally(() => {
         slot.busy = false;
       });
+
       this.streamedCount++;
       processed++;
     }
   }
+
   updateCullingStats(camera, maxDistance) {
     const now = performance.now();
     if (now - this.lastStatsTime < 120) return;
     this.lastStatsTime = now;
     if (!camera || !camera.view || !camera.projectionMatrix) return;
+
     const vm = camera.view;
     const pm = camera.projectionMatrix;
     const cp = camera.position;
     let visible = 0;
+
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i];
       const dx = s.cullCenterX - cp[0];
       const dy = s.cullCenterY - cp[1];
       const dz = s.cullCenterZ - cp[2];
-      const dist2 = Math.hypot(dx, dy, dz);
-      if (dist2 - s.cullRadius >= maxDistance) continue;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist - s.cullRadius >= maxDistance) continue;
+
       const vx = vm[0] * s.cullCenterX + vm[4] * s.cullCenterY + vm[8] * s.cullCenterZ + vm[12];
       const vy = vm[1] * s.cullCenterX + vm[5] * s.cullCenterY + vm[9] * s.cullCenterZ + vm[13];
       const vz = vm[2] * s.cullCenterX + vm[6] * s.cullCenterY + vm[10] * s.cullCenterZ + vm[14];
+
       const cx = pm[0] * vx + pm[4] * vy + pm[8] * vz + pm[12];
       const cy = pm[1] * vx + pm[5] * vy + pm[9] * vz + pm[13];
       const cz = pm[2] * vx + pm[6] * vy + pm[10] * vz + pm[14];
       const cw = pm[3] * vx + pm[7] * vy + pm[11] * vz + pm[15];
+
       if (cw <= s.cullRadius) {
         visible++;
         continue;
@@ -47523,19 +48016,23 @@ var EndlessTerrainWorld = class {
         visible++;
       }
     }
+
     this.visibleChunks = visible;
     this.culledChunks = this.slots.length - visible;
   }
-};
+}
+
 async function loadMapTrace(raceGame, meshes) {
   const spawnX = sampleRoadCenterX(-10);
   const spawnZ = -10;
   const world = new EndlessTerrainWorld(raceGame, meshes);
   const mapInfo = await world.init(spawnX, spawnZ);
+
+  // Classic BRM breakable crate wall off the start shoulder
   try {
     raceGame.physicsBodiesGeneratorWall(
       "standard",
-      { x: spawnX - 9, y: mapInfo.spawnHeight + 1.2, z: -26 },
+      { x: spawnX - 9.0, y: mapInfo.spawnHeight + 1.2, z: -26 },
       { x: 0, y: 0, z: 0 },
       ["./res/textures/rust.jpg"],
       "my_set_walls",
@@ -47549,6 +48046,7 @@ async function loadMapTrace(raceGame, meshes) {
   } catch (err) {
     console.warn("Optional starter wall skipped:", err);
   }
+
   return mapInfo;
 }
 
@@ -48892,15 +49390,17 @@ var racegame = function() {
     }
     return;
   }
+
   const isCompactMobile = isMobile() || Math.min(window.innerWidth || 1280, window.innerHeight || 720) <= 820;
   const CULL_PRESETS = [360, 520, 760];
   let cullPresetIdx = isCompactMobile ? 0 : 1;
   const CAMERA_MODES = [
     { name: "CHASE", dist: 10.5, height: 5.2, pitch: -0.22 },
-    { name: "PANORAMA", dist: 24, height: 14.5, pitch: -0.44 },
+    { name: "PANORAMA", dist: 24.0, height: 14.5, pitch: -0.44 },
     { name: "HOOD", dist: -0.8, height: 2.1, pitch: -0.05 }
   ];
   let cameraModeIdx = 0;
+
   const raceGame = new MatrixEngineWGPU({
     canvasSize: "fullscreen",
     useAmmo: true,
@@ -48933,6 +49433,7 @@ var racegame = function() {
       loading: document.getElementById("hud-loading")
     };
     if (hud.cullBtn) hud.cullBtn.textContent = `CULL: ${CULL_PRESETS[cullPresetIdx]}m`;
+
     let bannerTimer = 0;
     const showBanner = (text, ms = 1800) => {
       if (!hud.banner) return;
@@ -48941,6 +49442,7 @@ var racegame = function() {
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => hud.banner?.classList.remove("show"), ms);
     };
+
     const testAudio = document.createElement("audio");
     const carExt = testAudio.canPlayType('audio/ogg; codecs="vorbis"') ? "ogg" : "mp4";
     const musicTracks = [
@@ -48950,6 +49452,7 @@ var racegame = function() {
       { name: "OVERDRIVE", src: "res/audios/rpg/music.mp3" }
     ];
     let musicTrackIdx = 0;
+
     raceGame.matrixSounds.createAudio("music", musicTracks[0].src, 0);
     raceGame.matrixSounds.createAudio("engineIdle", `res/audios/car/car_idle_loop.${carExt}`, 0);
     raceGame.matrixSounds.createAudio("engineMid", `res/audios/car/car_mid_loop.${carExt}`, 0);
@@ -48957,45 +49460,29 @@ var racegame = function() {
     raceGame.matrixSounds.createAudio("startLights", `res/audios/car/start_lights.${carExt}`, 0);
     raceGame.matrixSounds.createAudio("push", "res/audios/push.mp3", 1);
     raceGame.matrixSounds.createAudio("checkpoint", "res/audios/start.mp3", 1);
+
     const snd = raceGame.matrixSounds.audios;
-    if (snd.music) {
-      snd.music.volume = 0.36;
-      snd.music.loop = true;
-    }
-    if (snd.engineIdle) {
-      snd.engineIdle.volume = 0.22;
-      snd.engineIdle.loop = true;
-    }
-    if (snd.engineMid) {
-      snd.engineMid.volume = 0;
-      snd.engineMid.loop = true;
-    }
-    if (snd.crash) {
-      snd.crash.volume = 0.68;
-    }
-    if (snd.startLights) {
-      snd.startLights.volume = 0.48;
-    }
-    if (snd.push) {
-      snd.push.volume = 0.55;
-    }
-    if (snd.checkpoint) {
-      snd.checkpoint.volume = 0.48;
-    }
+    if (snd.music) { snd.music.volume = 0.36; snd.music.loop = true; }
+    if (snd.engineIdle) { snd.engineIdle.volume = 0.22; snd.engineIdle.loop = true; }
+    if (snd.engineMid) { snd.engineMid.volume = 0.0; snd.engineMid.loop = true; }
+    if (snd.crash) { snd.crash.volume = 0.68; }
+    if (snd.startLights) { snd.startLights.volume = 0.48; }
+    if (snd.push) { snd.push.volume = 0.55; }
+    if (snd.checkpoint) { snd.checkpoint.volume = 0.48; }
+
     let audioUnlocked = false;
     let muted = false;
     const playLoopingAudio = () => {
       if (muted) return;
       ["music", "engineIdle", "engineMid"].forEach((key) => {
-        const el2 = snd[key];
-        if (el2 && el2.paused) el2.play().catch(() => {
-        });
+        const el = snd[key];
+        if (el && el.paused) el.play().catch(() => {});
       });
     };
     const pauseLoopingAudio = () => {
       ["music", "engineIdle", "engineMid"].forEach((key) => {
-        const el2 = snd[key];
-        if (el2 && !el2.paused) el2.pause();
+        const el = snd[key];
+        if (el && !el.paused) el.pause();
       });
     };
     const unlockAudio = () => {
@@ -49008,6 +49495,7 @@ var racegame = function() {
     };
     addEventListener("pointerdown", unlockAudio, { once: true });
     addEventListener("keydown", unlockAudio, { once: true });
+
     const setMuted = (value) => {
       muted = value;
       raceGame.matrixSounds.enabled = !muted;
@@ -49018,24 +49506,23 @@ var racegame = function() {
       }
       if (hud.muteBtn) hud.muteBtn.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
     };
+
     const nextMusicTrack = () => {
       musicTrackIdx = (musicTrackIdx + 1) % musicTracks.length;
       const track = musicTracks[musicTrackIdx];
       if (snd.music) {
         snd.music.src = track.src;
         snd.music.currentTime = 0;
-        if (!muted && audioUnlocked) snd.music.play().catch(() => {
-        });
+        if (!muted && audioUnlocked) snd.music.play().catch(() => {});
       }
       showBanner(`TRACK: ${track.name}`, 1200);
     };
+
     addRaycastsListener();
     raceGame.addLight();
     raceGame.addLight();
-    try {
-      raceGame.activateSunFlare({ intensity: 0.52 });
-    } catch (_) {
-    }
+    try { raceGame.activateSunFlare({ intensity: 0.52 }); } catch (_) {}
+
     let prevent = false;
     addEventListener("PhysicsReady", () => {
       if (prevent === true) return;
@@ -49049,17 +49536,20 @@ var racegame = function() {
         ramp2: "./res/meshes/env/ramp-jumpers/jumper1.obj"
       }, onMeshesLoaded, { scale: [1, 1, 1] });
     });
+
     async function onMeshesLoaded(meshes) {
       const mapInfo = await loadMapTrace(raceGame, meshes);
       const world = mapInfo.world;
       const startX = sampleRoadCenterX(-10);
       const startZ = -10;
       const vehicleSpawnY = mapInfo.spawnHeight + 3.4;
+
       if (hud.loading) {
         hud.loading.style.opacity = "0";
         setTimeout(() => hud.loading?.remove(), 350);
       }
-      showBanner("ENDLESS HIGHWAY ONLINE \u2014 DRIVE!");
+      showBanner("ENDLESS HIGHWAY ONLINE — DRIVE!");
+
       const chassis = raceGame.addMeshObj({
         position: { x: startX, y: vehicleSpawnY - 1, z: startZ },
         scale: [2, 2, 2],
@@ -49077,13 +49567,15 @@ var racegame = function() {
           mesh: meshes.wheel,
           physics: { enabled: false }
         });
+        // Jet black rubber/gear PBR tint
         if (typeof w.setupMaterialPBR === "function") {
-          w.setupMaterialPBR([0.04, 0.04, 0.05, 1], 0.35, 0.72);
+          w.setupMaterialPBR([0.04, 0.04, 0.05, 1.0], 0.35, 0.72);
         } else if (typeof w.material?.setupMaterialPBR === "function") {
-          w.material.setupMaterialPBR([0.04, 0.04, 0.05, 1], 0.35, 0.72);
+          w.material.setupMaterialPBR([0.04, 0.04, 0.05, 1.0], 0.35, 0.72);
         }
         return w;
       });
+
       const vehicleId = await raceGame.matrixPhysics.addVehicle(chassis, wheelMeshes, {
         name: "car",
         position: { x: startX, y: vehicleSpawnY, z: startZ },
@@ -49107,7 +49599,8 @@ var racegame = function() {
           spinDamping: 0.88
         }
       });
-      const keys = /* @__PURE__ */ new Set();
+
+      const keys = new Set();
       let nitro = 100;
       let score = 0;
       let checkpointsPassed = 0;
@@ -49117,6 +49610,10 @@ var racegame = function() {
       let lastCarX = startX;
       let lastCarZ = startZ;
       let lastSampleTime = performance.now();
+      let smoothCamX = startX;
+      let smoothCamY = vehicleSpawnY + 5.2;
+      let smoothCamZ = startZ + 10.5;
+      let smoothYaw = Math.PI;
       let dirX = 0;
       let dirZ = -1;
       let lastEngine = 0;
@@ -49126,6 +49623,7 @@ var racegame = function() {
       let hasSyncedAboveGround = false;
       let belowGroundFrames = 0;
       let lastAutoResetMs = 0;
+
       const resetCar = (toOrigin = false) => {
         const rz = toOrigin ? -10 : Math.min(-10, chassis.position.z);
         const rx = sampleRoadCenterX(rz);
@@ -49145,17 +49643,14 @@ var racegame = function() {
           checkpointsPassed = 0;
           maxDist = 0;
           combo = 1;
-          world.props.checkpoints.forEach((cp) => {
-            cp.id = -1;
-            cp.wz = 0;
-            cp.passed = false;
-          });
+          world.props.checkpoints.forEach((cp) => { cp.id = -1; cp.wz = 0; cp.passed = false; });
           if (!muted && audioUnlocked) raceGame.matrixSounds.play("startLights");
           showBanner("RUN RESTARTED");
         } else {
           showBanner("RECOVERED TO ROAD");
         }
       };
+
       let lastCrashSoundMs = 0;
       const onVehicleCrash = (e) => {
         if (muted || !audioUnlocked || e.detail?.vid !== vehicleId) return;
@@ -49167,20 +49662,24 @@ var racegame = function() {
         raceGame.matrixSounds.play("crash");
       };
       addEventListener("vehicleCrash", onVehicleCrash);
+
       const cycleCullDistance = () => {
         cullPresetIdx = (cullPresetIdx + 1) % CULL_PRESETS.length;
         raceGame.GPUCullingRad = CULL_PRESETS[cullPresetIdx];
         if (hud.cullBtn) hud.cullBtn.textContent = `CULL: ${raceGame.GPUCullingRad}m`;
         showBanner(`GPU CULL RANGE: ${raceGame.GPUCullingRad}m`, 1100);
       };
+
       const cycleCamera = () => {
         cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
         const mode = CAMERA_MODES[cameraModeIdx];
         if (hud.camBtn) hud.camBtn.textContent = `CAM: ${mode.name}`;
         showBanner(`CAMERA: ${mode.name}`, 900);
       };
-      let motionBlurScale = 1;
+
+      let motionBlurScale = 1.0;
       let motionBlurUserEnabled = true;
+
       const onKeyDown = (e) => {
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
           e.preventDefault();
@@ -49198,6 +49697,8 @@ var racegame = function() {
       addEventListener("keydown", onKeyDown);
       addEventListener("keyup", onKeyUp);
       addEventListener("blur", () => keys.clear());
+
+      // Touch/click bindings for HUD and mobile pads (multi-touch safe + slide steering)
       let autoGas = false;
       const syncAutoBtn = () => {
         if (!hud.autoBtn) return;
@@ -49211,6 +49712,7 @@ var racegame = function() {
         syncAutoBtn();
         showBanner(autoGas ? "AUTO GAS ON" : "AUTO GAS OFF", 800);
       });
+
       const fsTarget = document.documentElement;
       const canFullscreen = Boolean(fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen);
       if (!canFullscreen && hud.fsBtn) {
@@ -49223,47 +49725,39 @@ var racegame = function() {
         hud.fsBtn.addEventListener("click", () => {
           const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
           if (isFs) {
-            (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {
-            });
+            (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
           } else {
             const req = (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen)?.call(fsTarget);
-            req?.catch?.(() => {
-            });
+            req?.catch?.(() => {});
           }
         });
         document.addEventListener("fullscreenchange", updateFsLabel);
         document.addEventListener("webkitfullscreenchange", updateFsLabel);
       }
+
       hud.resetBtn?.addEventListener("click", (e) => resetCar(e.shiftKey));
       hud.camBtn?.addEventListener("click", cycleCamera);
       hud.cullBtn?.addEventListener("click", cycleCullDistance);
       hud.muteBtn?.addEventListener("click", () => setMuted(!muted));
-      hud.trackBtn?.addEventListener("click", () => {
-        unlockAudio();
-        nextMusicTrack();
-      });
-      const touchKeyPointers = /* @__PURE__ */ new Map();
+      hud.trackBtn?.addEventListener("click", () => { unlockAudio(); nextMusicTrack(); });
+
+      // Reference-counted multi-touch key state so multiple fingers or slides never stick or drop
+      const touchKeyPointers = new Map();
       const addTouchPointer = (code, pid, btn) => {
-        let set3 = touchKeyPointers.get(code);
-        if (!set3) {
-          set3 = /* @__PURE__ */ new Set();
-          touchKeyPointers.set(code, set3);
-        }
-        set3.add(pid);
+        let set = touchKeyPointers.get(code);
+        if (!set) { set = new Set(); touchKeyPointers.set(code, set); }
+        set.add(pid);
         keys.add(code);
         btn?.classList.add("active");
         if (code === "KeyS" || code === "Space") {
-          if (autoGas) {
-            autoGas = false;
-            syncAutoBtn();
-          }
+          if (autoGas) { autoGas = false; syncAutoBtn(); }
         }
       };
       const removeTouchPointer = (code, pid, btn) => {
-        const set3 = touchKeyPointers.get(code);
-        if (set3) {
-          set3.delete(pid);
-          if (set3.size === 0) {
+        const set = touchKeyPointers.get(code);
+        if (set) {
+          set.delete(pid);
+          if (set.size === 0) {
             keys.delete(code);
             btn?.classList.remove("active");
           }
@@ -49272,67 +49766,131 @@ var racegame = function() {
           btn?.classList.remove("active");
         }
       };
-      const steerPad = document.getElementById("touch-steer-pad");
-      const steerLeftBtn = document.querySelector('[data-touch-key="KeyA"]');
-      const steerRightBtn = document.querySelector('[data-touch-key="KeyD"]');
-      const steerActive = /* @__PURE__ */ new Map();
-      const applySteerAt = (pid, clientX) => {
-        if (!steerPad) return;
-        const rect = steerPad.getBoundingClientRect();
-        const rel = (clientX - rect.left) / Math.max(1, rect.width);
-        const target = rel < 0.48 ? "KeyA" : rel > 0.52 ? "KeyD" : null;
-        const prev = steerActive.get(pid);
-        if (prev === target) return;
-        if (prev === "KeyA") removeTouchPointer("KeyA", pid, steerLeftBtn);
-        if (prev === "KeyD") removeTouchPointer("KeyD", pid, steerRightBtn);
-        if (target) {
-          steerActive.set(pid, target);
-          addTouchPointer(target, pid, target === "KeyA" ? steerLeftBtn : steerRightBtn);
+
+      // Suppress native the beast mobile control buttons
+      if (typeof MobileDOM !== "undefined" && MobileDOM?.destroyWASD) {
+        try { MobileDOM.destroyWASD(); } catch (_) {}
+      }
+      const purgeBeastMobile = () => {
+        document.querySelectorAll('#mobileControls, .mobileControls, [id="mobileControls"]').forEach((el) => el.remove());
+      };
+      purgeBeastMobile();
+      setTimeout(purgeBeastMobile, 300);
+      setTimeout(purgeBeastMobile, 1200);
+
+      // Virtual Analog Joystick for Steering & Throttle
+      const joystickZone = document.getElementById("touch-joystick-zone");
+      const joystickBase = document.getElementById("touch-joystick-base");
+      const joystickKnob = document.getElementById("touch-joystick-knob");
+      const arrowUp = joystickZone?.querySelector(".joystick-arrow-up");
+      const arrowDown = joystickZone?.querySelector(".joystick-arrow-down");
+      const arrowLeft = joystickZone?.querySelector(".joystick-arrow-left");
+      const arrowRight = joystickZone?.querySelector(".joystick-arrow-right");
+
+      let joystickActive = false;
+      let joystickPointerId = null;
+      let joystickX = 0; // -1 (left) .. +1 (right)
+      let joystickY = 0; // -1 (up/forward) .. +1 (down/reverse)
+
+      const updateJoystickArrows = (x, y) => {
+        arrowLeft?.classList.toggle("active", x < -0.18);
+        arrowRight?.classList.toggle("active", x > 0.18);
+        arrowUp?.classList.toggle("active", y < -0.22);
+        arrowDown?.classList.toggle("active", y > 0.22);
+      };
+
+      const handleJoystickMove = (clientX, clientY) => {
+        if (!joystickBase || !joystickKnob) return;
+        const rect = joystickBase.getBoundingClientRect();
+        const centerX = rect.left + rect.width * 0.5;
+        const centerY = rect.top + rect.height * 0.5;
+        const maxRadius = Math.max(26, (rect.width - 56) * 0.5);
+
+        const dx = clientX - centerX;
+        const dy = clientY - centerY;
+        const dist = Math.hypot(dx, dy);
+
+        let knobX = dx;
+        let knobY = dy;
+        if (dist > maxRadius) {
+          const ratio = maxRadius / dist;
+          knobX = dx * ratio;
+          knobY = dy * ratio;
+        }
+
+        joystickKnob.style.transform = `translate3d(${knobX.toFixed(1)}px, ${knobY.toFixed(1)}px, 0px)`;
+        joystickX = knobX / maxRadius;
+        joystickY = knobY / maxRadius;
+
+        updateJoystickArrows(joystickX, joystickY);
+
+        if (joystickX < -0.15) {
+          keys.add("KeyA");
+          keys.delete("KeyD");
+        } else if (joystickX > 0.15) {
+          keys.add("KeyD");
+          keys.delete("KeyA");
         } else {
-          steerActive.delete(pid);
+          keys.delete("KeyA");
+          keys.delete("KeyD");
+        }
+
+        if (joystickY < -0.28) {
+          keys.add("KeyW");
+          keys.delete("KeyS");
+        } else if (joystickY > 0.35) {
+          keys.add("KeyS");
+          if (autoGas) { autoGas = false; syncAutoBtn(); }
+          keys.delete("KeyW");
+        } else {
+          if (!touchKeyPointers.get("KeyW")?.size && !autoGas) keys.delete("KeyW");
+          if (!touchKeyPointers.get("KeyS")?.size) keys.delete("KeyS");
         }
       };
-      const clearSteerPointer = (pid) => {
-        const prev = steerActive.get(pid);
-        if (prev === "KeyA") removeTouchPointer("KeyA", pid, steerLeftBtn);
-        if (prev === "KeyD") removeTouchPointer("KeyD", pid, steerRightBtn);
-        steerActive.delete(pid);
+
+      const resetJoystick = (pid) => {
+        if (pid !== null && pid !== joystickPointerId) return;
+        joystickActive = false;
+        joystickPointerId = null;
+        joystickX = 0;
+        joystickY = 0;
+        if (joystickKnob) {
+          joystickKnob.classList.remove("dragging");
+          joystickKnob.style.transform = "translate3d(0px, 0px, 0px)";
+        }
+        updateJoystickArrows(0, 0);
+        keys.delete("KeyA");
+        keys.delete("KeyD");
+        if (!touchKeyPointers.get("KeyW")?.size && !autoGas) keys.delete("KeyW");
+        if (!touchKeyPointers.get("KeyS")?.size) keys.delete("KeyS");
       };
-      if (steerPad) {
-        steerPad.addEventListener("pointerdown", (ev) => {
+
+      if (joystickZone) {
+        joystickZone.addEventListener("pointerdown", (ev) => {
           ev.preventDefault();
           unlockAudio();
-          try {
-            steerPad.setPointerCapture(ev.pointerId);
-          } catch (_) {
-          }
-          applySteerAt(ev.pointerId, ev.clientX);
+          joystickActive = true;
+          joystickPointerId = ev.pointerId;
+          try { joystickZone.setPointerCapture(ev.pointerId); } catch (_) {}
+          joystickKnob?.classList.add("dragging");
+          handleJoystickMove(ev.clientX, ev.clientY);
         });
-        steerPad.addEventListener("pointermove", (ev) => {
-          if (!steerActive.has(ev.pointerId) && ev.buttons === 0) return;
+        joystickZone.addEventListener("pointermove", (ev) => {
+          if (!joystickActive || ev.pointerId !== joystickPointerId) return;
           ev.preventDefault();
-          applySteerAt(ev.pointerId, ev.clientX);
+          handleJoystickMove(ev.clientX, ev.clientY);
         });
-        steerPad.addEventListener("pointerup", (ev) => {
-          ev.preventDefault();
-          clearSteerPointer(ev.pointerId);
-        });
-        steerPad.addEventListener("pointercancel", (ev) => {
-          ev.preventDefault();
-          clearSteerPointer(ev.pointerId);
-        });
-        steerPad.addEventListener("lostpointercapture", (ev) => clearSteerPointer(ev.pointerId));
+        joystickZone.addEventListener("pointerup", (ev) => { ev.preventDefault(); resetJoystick(ev.pointerId); });
+        joystickZone.addEventListener("pointercancel", (ev) => { ev.preventDefault(); resetJoystick(ev.pointerId); });
+        joystickZone.addEventListener("lostpointercapture", (ev) => resetJoystick(ev.pointerId));
       }
+
       document.querySelectorAll("[data-touch-key]").forEach((btn) => {
         const code = btn.getAttribute("data-touch-key");
-        if (steerPad && (code === "KeyA" || code === "KeyD")) return;
         const press = (ev) => {
           ev.preventDefault();
           unlockAudio();
-          try {
-            btn.setPointerCapture(ev.pointerId);
-          } catch (_) {
-          }
+          try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
           addTouchPointer(code, ev.pointerId, btn);
         };
         const release = (ev) => {
@@ -49344,18 +49902,21 @@ var racegame = function() {
         btn.addEventListener("pointercancel", release);
         btn.addEventListener("lostpointercapture", release);
       });
+
       const camera = raceGame.cameras.WASD;
       camera.setPitch(CAMERA_MODES[cameraModeIdx].pitch);
       camera.setYaw(Math.PI);
       camera.setFollow(null);
+
+      // Keep camera aspect ratio & FOV balanced across phone portrait/landscape rotations
       const syncViewportProjection = () => {
         const vw = Math.max(1, window.visualViewport?.width || window.innerWidth || 1280);
         const vh = Math.max(1, window.visualViewport?.height || window.innerHeight || 720);
         const aspect = vw / vh;
         const isPortrait = aspect < 0.9;
-        const fov = isPortrait ? Math.PI * 0.48 : 2 * Math.PI / 5;
+        const fov = isPortrait ? (Math.PI * 0.48) : (2 * Math.PI / 5);
         camera.aspect = aspect;
-        camera.setProjection(fov, aspect, 1, 1e3);
+        camera.setProjection(fov, aspect, 1, 1000);
         if (raceGame.canvas) {
           raceGame.canvas.style.width = `${vw}px`;
           raceGame.canvas.style.height = `${vh}px`;
@@ -49365,6 +49926,7 @@ var racegame = function() {
       addEventListener("resize", syncViewportProjection);
       addEventListener("orientationchange", () => setTimeout(syncViewportProjection, 160));
       window.visualViewport?.addEventListener("resize", syncViewportProjection);
+
       let hudTick = 0;
       raceGame.autoUpdate.push({
         update: () => {
@@ -49372,9 +49934,12 @@ var racegame = function() {
           const cy = chassis.position.y;
           const cz = chassis.position.z;
           if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)) return;
+
           const nowMs = performance.now();
-          const dt = Math.min(0.08, Math.max(8e-3, (nowMs - lastSampleTime) * 1e-3));
+          const dt = Math.min(0.08, Math.max(0.008, (nowMs - lastSampleTime) * 0.001));
           lastSampleTime = nowMs;
+
+          // Estimate vehicle forward vector from wheel positions
           const w0 = wheelMeshes[0].position;
           const w1 = wheelMeshes[1].position;
           const w2 = wheelMeshes[2].position;
@@ -49382,22 +49947,26 @@ var racegame = function() {
           if (w0 && w1 && w2 && w3 && Number.isFinite(w0.x) && Number.isFinite(w2.z)) {
             const fx = (w0.x + w1.x - w2.x - w3.x) * 0.5;
             const fz = (w0.z + w1.z - w2.z - w3.z) * 0.5;
-            const lenSq2 = fx * fx + fz * fz;
-            if (lenSq2 > 1e-4) {
-              const inv = 1 / Math.sqrt(lenSq2);
+            const lenSq = fx * fx + fz * fz;
+            if (lenSq > 1e-4) {
+              const inv = 1 / Math.sqrt(lenSq);
               dirX = fx * inv;
               dirZ = fz * inv;
             }
           }
+
+          // Smooth speed measurement (km/h)
           const instSpeed = Math.hypot(cx - lastCarX, cz - lastCarZ) / dt;
           lastCarX = cx;
           lastCarZ = cz;
           lastSpeedKmh = lastSpeedKmh * 0.82 + Math.min(260, instSpeed * 3.6) * 0.18;
+
+          // Recover automatically only after vehicle has synced above ground and stays far below it
           const groundHere = sampleWorldHeight(cx, cz);
-          if (cy >= groundHere - 2) {
+          if (cy >= groundHere - 2.0) {
             hasSyncedAboveGround = true;
             belowGroundFrames = 0;
-          } else if (hasSyncedAboveGround && cy < groundHere - 12 && nowMs - lastAutoResetMs > 2500) {
+          } else if (hasSyncedAboveGround && cy < groundHere - 12.0 && (nowMs - lastAutoResetMs) > 2500) {
             belowGroundFrames++;
             if (belowGroundFrames >= 30) {
               resetCar(false);
@@ -49405,22 +49974,36 @@ var racegame = function() {
           } else {
             belowGroundFrames = 0;
           }
-          const forward = autoGas || keys.has("KeyW") || keys.has("ArrowUp");
-          const reverse = keys.has("KeyS") || keys.has("ArrowDown");
-          const left2 = keys.has("KeyA") || keys.has("ArrowLeft");
-          const right2 = keys.has("KeyD") || keys.has("ArrowRight");
+
+          // Drive controls (analog joystick + pedals + non-sticking Space brake + Shift nitro + mobile Auto Gas)
+          const forward = autoGas || keys.has("KeyW") || keys.has("ArrowUp") || (joystickActive && joystickY < -0.24);
+          const reverse = keys.has("KeyS") || keys.has("ArrowDown") || (joystickActive && joystickY > 0.32);
+          const left = keys.has("KeyA") || keys.has("ArrowLeft");
+          const right = keys.has("KeyD") || keys.has("ArrowRight");
           const braking = keys.has("Space");
           const boosting = (keys.has("ShiftLeft") || keys.has("ShiftRight")) && nitro > 2;
-          let engine = reverse ? -3100 : forward ? boosting ? 7600 : 4900 : 0;
+
+          let engine = reverse ? -3100 : forward ? (boosting ? 7600 : 4900) : 0;
           if (boosting && !reverse && !forward) engine = 5400;
-          const steering = left2 ? 0.42 : right2 ? -0.42 : 0;
+
+          // Smooth analog steering when joystick is active, or snappy binary keyboard steering
+          let steering = 0;
+          if (joystickActive && Math.abs(joystickX) > 0.04) {
+            const sign = joystickX < 0 ? 1 : -1;
+            const mag = Math.min(1, Math.abs(joystickX));
+            steering = sign * Math.min(0.44, (mag * 0.7 + mag * mag * 0.3) * 0.44);
+          } else {
+            steering = left ? 0.42 : right ? -0.42 : 0;
+          }
           const brake = braking ? 175 : 0;
+
           if (engine !== lastEngine || steering !== lastSteering || brake !== lastBrake) {
             lastEngine = engine;
             lastSteering = steering;
             lastBrake = brake;
             raceGame.matrixPhysics.vehicleControl(vehicleId, engine, steering, brake);
           }
+
           if (boosting && !braking) {
             nitro = Math.max(0, nitro - 28 * dt);
             const imp = 98 * dt * 60 * 0.18;
@@ -49430,9 +50013,11 @@ var racegame = function() {
               boostSoundCooldown = 0.55;
             }
           } else {
-            nitro = Math.min(100, nitro + (lastSpeedKmh > 25 ? 8.5 : 4) * dt);
+            nitro = Math.min(100, nitro + (lastSpeedKmh > 25 ? 8.5 : 4.0) * dt);
           }
           if (boostSoundCooldown > 0) boostSoundCooldown -= dt;
+
+          // Recorded engine audio crossfade + speed-linked playback rate (no procedural audio)
           if (audioUnlocked && !muted) {
             const speedNorm = Math.min(1, lastSpeedKmh / 185);
             const throttle = forward || boosting ? 1 : reverse ? 0.55 : 0;
@@ -49441,26 +50026,48 @@ var racegame = function() {
               snd.engineIdle.playbackRate = 0.92 + speedNorm * 0.35;
             }
             if (snd.engineMid) {
-              const targetMidVol = Math.min(0.42, 0.05 + speedNorm * 0.3 + throttle * 0.08 + (boosting ? 0.06 : 0));
+              const targetMidVol = Math.min(0.42, 0.05 + speedNorm * 0.30 + throttle * 0.08 + (boosting ? 0.06 : 0));
               snd.engineMid.volume += (targetMidVol - snd.engineMid.volume) * 0.15;
               const targetRate = 0.85 + speedNorm * 0.82 + (boosting ? 0.18 : 0);
               snd.engineMid.playbackRate += (targetRate - snd.engineMid.playbackRate) * 0.18;
             }
           }
+
+          // Speed-responsive Motion Blur (respects Graphics popup toggle & multiplier)
           if (raceGame.motionBlurPass && typeof raceGame.motionBlurPass.setStrength === "function") {
             raceGame.motionBlurPass.enabled = motionBlurUserEnabled;
             if (motionBlurUserEnabled) {
-              const mbBase = 0.08 + lastSpeedKmh / 160 * 0.52 + (boosting ? 0.22 : 0);
+              const mbBase = 0.08 + (lastSpeedKmh / 160) * 0.52 + (boosting ? 0.22 : 0);
               raceGame.motionBlurPass.setStrength(Math.min(1.2, mbBase * motionBlurScale));
             }
           }
+
+          // Smooth damped chase / panorama / hood camera
           const mode = CAMERA_MODES[cameraModeIdx];
-          camera.setPosition(cx - dirX * mode.dist, cy + mode.height, cz - dirZ * mode.dist);
-          camera.setYaw(Math.atan2(-dirX, -dirZ));
+          const speedZoom = cameraModeIdx === 0 ? Math.min(3.5, lastSpeedKmh * 0.018) : 0;
+          const targetX = cx - dirX * (mode.dist + speedZoom);
+          const targetY = Math.max(groundHere + 2.2, cy + mode.height);
+          const targetZ = cz - dirZ * (mode.dist + speedZoom);
+          const lerpRate = cameraModeIdx === 2 ? 0.55 : 0.14;
+          smoothCamX += (targetX - smoothCamX) * lerpRate;
+          smoothCamY += (targetY - smoothCamY) * lerpRate;
+          smoothCamZ += (targetZ - smoothCamZ) * lerpRate;
+          camera.setPosition(smoothCamX, smoothCamY, smoothCamZ);
+
+          const targetYaw = Math.atan2(-dirX, -dirZ);
+          let dyaw = targetYaw - smoothYaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          smoothYaw += dyaw * (cameraModeIdx === 2 ? 0.45 : 0.16);
+          camera.setYaw(smoothYaw);
           camera.setPitch(mode.pitch);
+
+          // Endless terrain chunk streaming + road props recycling
           world.streamAround(cx, cz);
           world.updateProps(cz);
           world.updateCullingStats(camera, raceGame.GPUCullingRad || 520);
+
+          // Checkpoints
           for (let i = 0; i < world.props.checkpoints.length; i++) {
             const cp = world.props.checkpoints[i];
             if (!cp.passed && cz <= cp.wz + 4 && cz >= cp.wz - 14) {
@@ -49469,13 +50076,15 @@ var racegame = function() {
                 cp.passed = true;
                 checkpointsPassed++;
                 combo = Math.min(5, combo + 1);
-                score += 1e3 * combo;
+                score += 1000 * combo;
                 nitro = Math.min(100, nitro + 35);
                 if (!muted) raceGame.matrixSounds.play("checkpoint");
-                showBanner(`CHECKPOINT ${cp.id}  +${1e3 * combo}  (+35% NITRO)`, 1500);
+                showBanner(`CHECKPOINT ${cp.id}  +${1000 * combo}  (+35% NITRO)`, 1500);
               }
             }
           }
+
+          // Boost Pads
           for (let i = 0; i < world.props.boostPads.length; i++) {
             const pad = world.props.boostPads[i];
             if (pad.cooldown <= 0 && Math.abs(cx - pad.wx) < 5.2 && Math.abs(cz - pad.wz) < 8.5 && Math.abs(cy - pad.wy) < 5) {
@@ -49487,16 +50096,20 @@ var racegame = function() {
               showBanner("TURBO PAD! +50% NITRO", 900);
             }
           }
+
+          // Big Jump Ramps (physical ConvexHull slope lifts vehicle; extra aerodynamic launch boost on high speed)
           for (let i = 0; i < world.props.ramps.length; i++) {
-            const r2 = world.props.ramps[i];
-            if (r2.cooldown <= 0 && lastSpeedKmh > 35 && Math.abs(cx - r2.wx) < 5.8 && Math.abs(cz - r2.wz) < 6.5 && Math.abs(cy - r2.wy) < 5.5) {
-              r2.cooldown = 60;
-              score += 400;
-              raceGame.matrixPhysics.applyVehicleBoost(vehicleId, dirX * 70, 95, dirZ * 70, 78);
+            const r = world.props.ramps[i];
+            if (r.cooldown <= 0 && lastSpeedKmh > 28 && Math.abs(cx - r.wx) < 11.5 && Math.abs(cz - r.wz) < 13.5 && Math.abs(cy - r.wy) < 8.0) {
+              r.cooldown = 60;
+              score += 500;
+              raceGame.matrixPhysics.applyVehicleBoost(vehicleId, dirX * 120, 145, dirZ * 120, 84);
               if (!muted) raceGame.matrixSounds.play("push");
-              showBanner("AIR JUMP! +400", 1e3);
+              showBanner("MEGA JUMP! +500", 1100);
             }
           }
+
+          // Progress score & biome sky mood
           const distNow = Math.max(0, Math.round(-cz - 10));
           if (distNow > maxDist) {
             score += (distNow - maxDist) * 2;
@@ -49512,25 +50125,28 @@ var racegame = function() {
               col.a = 1;
             }
           }
+
+          // HUD refresh ~15 Hz
           hudTick++;
           if (hudTick % 4 === 0) {
             if (hud.speed) hud.speed.textContent = String(Math.round(lastSpeedKmh));
-            if (hud.dist) hud.dist.textContent = maxDist >= 1e3 ? `${(maxDist / 1e3).toFixed(2)} km` : `${maxDist} m`;
+            if (hud.dist) hud.dist.textContent = maxDist >= 1000 ? `${(maxDist / 1000).toFixed(2)} km` : `${maxDist} m`;
             if (hud.cp) hud.cp.textContent = String(checkpointsPassed);
             if (hud.score) hud.score.textContent = score.toLocaleString();
             if (hud.biome) hud.biome.textContent = biome.name;
             if (hud.chunks) hud.chunks.textContent = `${world.visibleChunks} / ${world.slots.length}`;
-            if (hud.streamed) hud.streamed.textContent = `${world.culledChunks} culled \u2022 ${world.streamedCount} streamed`;
+            if (hud.streamed) hud.streamed.textContent = `${world.culledChunks} culled • ${world.streamedCount} streamed`;
             if (hud.nitroFill) hud.nitroFill.style.width = `${Math.round(nitro)}%`;
             if (hud.nitroLabel) hud.nitroLabel.textContent = boosting ? "BOOSTING" : `${Math.round(nitro)}%`;
           }
         }
       });
+
       const carFollowLight = raceGame.lightContainer[0];
       if (carFollowLight) {
         carFollowLight.setIntensity(52);
         carFollowLight.setRange(185);
-        carFollowLight.setColor([1, 0.94, 0.86]);
+        carFollowLight.setColor([1.0, 0.94, 0.86]);
         carFollowLight.innerCutoff = 0.88;
         carFollowLight.outerCutoff = 0.72;
         carFollowLight.updater.push(() => {
@@ -49539,12 +50155,13 @@ var racegame = function() {
           carFollowLight.setTarget(p.x + dirX * 8, p.y, p.z + dirZ * 8);
         });
       }
+
       const carHeadLight = raceGame.lightContainer[1];
       if (carHeadLight) {
         carHeadLight.setIntensity(30);
         carHeadLight.setRange(95);
-        carHeadLight.setColor([1, 0.9, 0.72]);
-        carHeadLight.innerCutoff = 0.9;
+        carHeadLight.setColor([1.0, 0.90, 0.72]);
+        carHeadLight.innerCutoff = 0.90;
         carHeadLight.outerCutoff = 0.74;
         carHeadLight.updater.push(() => {
           const p = chassis.position;
@@ -49552,6 +50169,8 @@ var racegame = function() {
           carHeadLight.setTarget(p.x + dirX * 28, p.y - 0.8, p.z + dirZ * 28);
         });
       }
+
+      // Preserve optional WebRTC multiplayer panel
       const remoteCars = /* @__PURE__ */ new Map();
       const MAX_REMOTE_CARS = 8;
       let multiplayerButton;
@@ -49583,9 +50202,9 @@ var racegame = function() {
             physics: { enabled: false }
           });
           if (typeof rw.setupMaterialPBR === "function") {
-            rw.setupMaterialPBR([0.04, 0.04, 0.05, 1], 0.35, 0.72);
+            rw.setupMaterialPBR([0.04, 0.04, 0.05, 1.0], 0.35, 0.72);
           } else if (typeof rw.material?.setupMaterialPBR === "function") {
-            rw.material.setupMaterialPBR([0.04, 0.04, 0.05, 1], 0.35, 0.72);
+            rw.material.setupMaterialPBR([0.04, 0.04, 0.05, 1.0], 0.35, 0.72);
           }
           return rw;
         });
@@ -49623,6 +50242,7 @@ var racegame = function() {
       addEventListener("webrtc-peer-ready", handlePeerReady);
       addEventListener("connectionDestroyed", handlePeerLeft);
       addEventListener("net-left", handleNetworkLeft);
+
       multiplayerButton = document.getElementById("hud-mp-btn");
       multiplayerButton?.addEventListener("click", () => {
         const panel = document.getElementById("matrix-net");
@@ -49654,6 +50274,7 @@ var racegame = function() {
         }
         if (panel) panel.style.display = panel.style.display === "none" ? "block" : "none";
       });
+
       const remoteWheelUpdater = {
         update: () => {
           const radiansPerDegree = Math.PI / 180;
@@ -49680,6 +50301,7 @@ var racegame = function() {
         }
       };
       raceGame.autoUpdate.push(remoteWheelUpdater);
+
       raceGame.multiplayer = {
         options: { ...multiplayerDefaults },
         getPeers: () => raceGame.net?.getPeers?.() || [],
@@ -49699,6 +50321,7 @@ var racegame = function() {
           raceGame.net?.leaveSession?.();
         }
       };
+
       try {
         raceGame.activateBloomEffect();
         raceGame.bloomPass.setThreshold(0.95);
@@ -49721,7 +50344,7 @@ var racegame = function() {
           vignette: 0.26,
           vignetteRadius: 0.88,
           vignetteSoft: 0.45,
-          chromatic: 16e-4,
+          chromatic: 0.0016,
           grain: 0.015
         });
       } catch (err) {
@@ -49742,6 +50365,8 @@ var racegame = function() {
         const ssrChk = document.getElementById("gfx-ssr-on");
         if (ssrChk) ssrChk.checked = false;
       }
+
+      // Live Graphics Options popup wiring
       const gfxPanel = document.getElementById("hud-gfx-panel");
       const gfxBtn = document.getElementById("hud-gfx-btn");
       const gfxClose = document.getElementById("gfx-close");
@@ -49752,6 +50377,8 @@ var racegame = function() {
       }
       gfxBtn?.addEventListener("click", () => toggleGraphicsPanel());
       gfxClose?.addEventListener("click", () => toggleGraphicsPanel(false));
+
+      // About & Asset Licenses modal wiring
       const aboutBackdrop = document.getElementById("hud-about-backdrop");
       const aboutBtn = document.getElementById("hud-about-btn");
       const aboutClose = document.getElementById("about-close");
@@ -49771,23 +50398,23 @@ var racegame = function() {
           toggleAboutModal(false);
         }
       });
-      const byGfx = (id2) => document.getElementById(id2);
-      const setValLabel = (id2, text) => {
-        const el2 = byGfx(id2);
-        if (el2) el2.textContent = text;
+
+      const byGfx = (id) => document.getElementById(id);
+      const setValLabel = (id, text) => {
+        const el = byGfx(id);
+        if (el) el.textContent = text;
       };
+
       const ensureBloomOn = () => {
         if (!raceGame.bloomPass?.enabled) {
-          try {
-            raceGame.activateBloomEffect();
-          } catch (_) {
-          }
+          try { raceGame.activateBloomEffect(); } catch (_) {}
           if (raceGame.bloomPass) raceGame.bloomPass.enabled = true;
           raceGame._activeBindGroup = raceGame.bloomBindGroup;
           const bloomChk = byGfx("gfx-bloom-on");
           if (bloomChk) bloomChk.checked = true;
         }
       };
+
       const hexToRgb01 = (hex) => {
         const clean = String(hex || "#ffe0a6").replace("#", "");
         if (clean.length !== 6) return [1, 0.88, 0.65];
@@ -49797,6 +50424,7 @@ var racegame = function() {
           parseInt(clean.slice(4, 6), 16) / 255
         ];
       };
+
       const loadProjTexView = async (url) => {
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -49809,27 +50437,31 @@ var racegame = function() {
         raceGame.device.queue.copyExternalImageToTexture({ source: bmp }, { texture: tex }, [bmp.width, bmp.height]);
         return tex.createView();
       };
-      const projTexCache = /* @__PURE__ */ new Map();
+
+      const projTexCache = new Map();
       const getOrLoadProjTex = async (url) => {
         if (projTexCache.has(url)) return projTexCache.get(url);
         const view = await loadProjTexView(url);
         projTexCache.set(url, view);
         return view;
       };
+
       let volMode = "clouds";
       let cachedCloudsPass = null;
       let cachedLightPass = null;
       let cachedTexProjPass = null;
       let texProjLightIdx = 0;
+
       const syncVolSubPanels = (mode) => {
-        const show = (id2, on) => {
-          const el2 = byGfx(id2);
-          if (el2) el2.style.display = on ? "block" : "none";
+        const show = (id, on) => {
+          const el = byGfx(id);
+          if (el) el.style.display = on ? "block" : "none";
         };
         show("gfx-sub-clouds", mode === "clouds");
         show("gfx-sub-light", mode === "light");
         show("gfx-sub-texproj", mode === "texproj");
       };
+
       const applyTexProjTexture = async (url) => {
         if (!cachedTexProjPass || !url) return;
         try {
@@ -49841,6 +50473,7 @@ var racegame = function() {
           showBanner("PROJ TEX LOAD FAILED", 1100);
         }
       };
+
       const applyVolumetricMode = (mode, silent = false) => {
         volMode = mode;
         const btns = {
@@ -49852,12 +50485,14 @@ var racegame = function() {
         Object.values(btns).forEach((b) => b?.classList.remove("active"));
         btns[mode]?.classList.add("active");
         syncVolSubPanels(mode);
+
         if (mode === "off") {
           if (raceGame.volumetricPass) raceGame.volumetricPass.enabled = false;
           raceGame.bloomPass?._invalidateSceneBindGroups?.(raceGame.sceneTextureView);
           return;
         }
         ensureBloomOn();
+
         if (mode === "clouds") {
           try {
             if (!cachedCloudsPass) {
@@ -49942,6 +50577,8 @@ var racegame = function() {
           }
         }
       };
+
+      // Keep projected light texture matrix synced to the moving car spotlight
       raceGame.autoUpdate.push({
         update: () => {
           if (volMode === "texproj" && cachedTexProjPass?.enabled) {
@@ -49952,10 +50589,13 @@ var racegame = function() {
           }
         }
       });
+
       byGfx("gfx-vol-off")?.addEventListener("click", () => applyVolumetricMode("off"));
       byGfx("gfx-vol-clouds")?.addEventListener("click", () => applyVolumetricMode("clouds"));
       byGfx("gfx-vol-light")?.addEventListener("click", () => applyVolumetricMode("light"));
       byGfx("gfx-vol-texproj")?.addEventListener("click", () => applyVolumetricMode("texproj"));
+
+      // Clouds dedicated params
       byGfx("gfx-cloud-cov")?.addEventListener("input", (e) => {
         const v = parseFloat(e.target.value);
         setValLabel("gfx-cloud-cov-val", v.toFixed(2));
@@ -49995,6 +50635,8 @@ var racegame = function() {
         setValLabel("gfx-cloud-steps-val", String(v));
         cachedCloudsPass?.setSteps?.(v);
       });
+
+      // Volumetric Light dedicated params
       byGfx("gfx-vl-density")?.addEventListener("input", (e) => {
         const v = parseFloat(e.target.value);
         setValLabel("gfx-vl-density-val", v.toFixed(3));
@@ -50021,9 +50663,11 @@ var racegame = function() {
         cachedLightPass?.setSteps?.(v);
       });
       byGfx("gfx-vl-color")?.addEventListener("input", (e) => {
-        const [r2, g, b] = hexToRgb01(e.target.value);
-        cachedLightPass?.setLightColor?.(r2, g, b);
+        const [r, g, b] = hexToRgb01(e.target.value);
+        cachedLightPass?.setLightColor?.(r, g, b);
       });
+
+      // Volumetric Light Texture Projection dedicated params
       byGfx("gfx-tp-tex")?.addEventListener("change", (e) => {
         applyTexProjTexture(e.target.value);
       });
@@ -50077,9 +50721,11 @@ var racegame = function() {
         cachedTexProjPass?.setTemporal?.(e.target.checked);
       });
       byGfx("gfx-tp-color")?.addEventListener("input", (e) => {
-        const [r2, g, b] = hexToRgb01(e.target.value);
-        cachedTexProjPass?.setLightColor?.(r2, g, b);
+        const [r, g, b] = hexToRgb01(e.target.value);
+        cachedTexProjPass?.setLightColor?.(r, g, b);
       });
+
+      // Bloom controls
       byGfx("gfx-bloom-on")?.addEventListener("change", (e) => {
         const on = e.target.checked;
         if (on) {
@@ -50105,6 +50751,8 @@ var racegame = function() {
         setValLabel("gfx-bloom-blur-val", v.toFixed(2));
         raceGame.bloomPass?.setBlurRadius?.(v);
       });
+
+      // Grade controls
       byGfx("gfx-grade-on")?.addEventListener("change", (e) => {
         if (raceGame.gradePass) raceGame.gradePass.enabled = e.target.checked;
       });
@@ -50141,6 +50789,8 @@ var racegame = function() {
         setValLabel("gfx-grain-val", v.toFixed(3));
         raceGame.gradePass?.setGrain?.(v);
       });
+
+      // FX & Reflections controls
       byGfx("gfx-mb-on")?.addEventListener("change", (e) => {
         motionBlurUserEnabled = e.target.checked;
         if (raceGame.motionBlurPass) raceGame.motionBlurPass.enabled = motionBlurUserEnabled;
@@ -50163,9 +50813,7 @@ var racegame = function() {
       });
       byGfx("gfx-ssr-on")?.addEventListener("change", (e) => {
         if (e.target.checked && typeof raceGame.ssrPass?.render !== "function") {
-          try {
-            raceGame.activateHZB?.();
-          } catch (err) {
+          try { raceGame.activateHZB?.(); } catch (err) {
             console.warn("HZB/SSR skipped:", err?.message || err);
             e.target.checked = false;
             return;
@@ -50173,6 +50821,8 @@ var racegame = function() {
         }
         if (raceGame.ssrPass) raceGame.ssrPass.enabled = e.target.checked;
       });
+
+      // Sync mobile default cloud steps label before enabling clouds by default
       if (isCompactMobile) {
         const stEl = byGfx("gfx-cloud-steps");
         if (stEl) stEl.value = "16";
@@ -50184,16 +50834,18 @@ var racegame = function() {
         if (tpStEl) tpStEl.value = "16";
         setValLabel("gfx-tp-steps-val", "16");
       }
+
+      // Reset Graphics to defaults (Clouds ON by default)
       byGfx("gfx-reset")?.addEventListener("click", () => {
-        const setInput = (id2, val) => {
-          const el2 = byGfx(id2);
-          if (!el2) return;
-          if (el2.type === "checkbox") {
-            el2.checked = Boolean(val);
-            el2.dispatchEvent(new Event("change"));
+        const setInput = (id, val) => {
+          const el = byGfx(id);
+          if (!el) return;
+          if (el.type === "checkbox") {
+            el.checked = Boolean(val);
+            el.dispatchEvent(new Event("change"));
           } else {
-            el2.value = String(val);
-            el2.dispatchEvent(new Event(el2.tagName === "SELECT" ? "change" : "input"));
+            el.value = String(val);
+            el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input"));
           }
         };
         setInput("gfx-bloom-on", true);
@@ -50232,10 +50884,10 @@ var racegame = function() {
         setInput("gfx-sat", 1.15);
         setInput("gfx-con", 1.09);
         setInput("gfx-vig", 0.26);
-        setInput("gfx-chr", 16e-4);
+        setInput("gfx-chr", 0.0016);
         setInput("gfx-grain", 0.015);
         setInput("gfx-mb-on", true);
-        setInput("gfx-mb-scale", 1);
+        setInput("gfx-mb-scale", 1.0);
         setInput("gfx-fxaa-on", true);
         setInput("gfx-flare-on", true);
         setInput("gfx-flare-int", 0.52);
@@ -50243,7 +50895,10 @@ var racegame = function() {
         applyVolumetricMode("clouds", true);
         showBanner("GRAPHICS RESET", 900);
       });
+
+      // Enable Volumetric Clouds by default on startup
       applyVolumetricMode("clouds", true);
+
       raceGame.endlessWorld = world;
     }
   });

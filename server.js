@@ -12,7 +12,6 @@ const MAX_MESSAGE_BYTES = 1024 * 1024;
 const SIGNAL_PATH = '/signal';
 
 const publicDir = path.join(__dirname, 'public');
-const apiDocsDir = path.join(__dirname, 'api-docs');
 
 const MIME_TYPES = {
   '.wasm': 'application/wasm',
@@ -71,7 +70,6 @@ app.get('/cache.js', (req, res) => {
   sendNoCacheFile(res, path.join(publicDir, 'cache.js'));
 });
 
-app.use('/api-docs', express.static(apiDocsDir, { setHeaders: setCustomHeaders }));
 app.use(express.static(publicDir, { index: false, setHeaders: setCustomHeaders }));
 
 app.use((req, res) => {
