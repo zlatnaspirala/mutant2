@@ -444,12 +444,12 @@ class MatrixAmmoWorker {
     const s = pOptions.scale || [1, 0.5, 2]; // chassis half extents
 
     // Chassis is a regular box body, it syncs through the normal snapshot.
-    const chassis = this._addBox({...pOptions, geometry: 'Cube', mass: pOptions.mass ?? 800});
+    const chassis = this._addBox({...pOptions, geometry: 'Cube', mass: pOptions.mass ?? 1150});
     const chassisIdx = this.rigidBodies.length - 1;
     chassis.setActivationState(4); // never sleep
-    chassis.setFriction(pOptions.friction ?? 0.5);
-    if(cfg.restitution !== undefined) chassis.setRestitution(cfg.restitution);
-    if(cfg.linearDamping !== undefined || cfg.angularDamping !== undefined) chassis.setDamping(cfg.linearDamping ?? 0, cfg.angularDamping ?? 0);
+    chassis.setFriction(pOptions.friction ?? 0.78);
+    chassis.setRestitution(cfg.restitution ?? 0.04);
+    chassis.setDamping(cfg.linearDamping ?? 0.08, cfg.angularDamping ?? 0.76);
 
     const tuning = new Ammo.btVehicleTuning();
     const raycaster = new Ammo.btDefaultVehicleRaycaster(this.dynamicsWorld);
@@ -500,8 +500,8 @@ class MatrixAmmoWorker {
       rearIdx,
       lastSpeed: 0,
       lastCrashAt: 0,
-      maxAngularSpeed: cfg.maxAngularSpeed,
-      spinDamping: cfg.spinDamping
+      maxAngularSpeed: cfg.maxAngularSpeed ?? 2.4,
+      spinDamping: cfg.spinDamping ?? 0.88
     });
     return {idx: chassisIdx, vid: this.vehicles.length - 1, wheelStart, count: wheels.length};
   }
@@ -1170,7 +1170,7 @@ class MatrixAmmoWorker {
         const chassis = this.rigidBodies[v.chassisIdx];
         if(!chassis) continue;
         const av = chassis.getAngularVelocity();
-        if(av && (v.maxAngularSpeed !== undefined || v.spinDamping !== undefined)) {
+        if(av) {
           let ax = av.x(), ay = av.y(), az = av.z();
           const angMag = Math.hypot(ax, ay, az);
           const maxAng = v.maxAngularSpeed ?? 2.4;

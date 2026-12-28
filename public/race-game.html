@@ -264,16 +264,102 @@
         border-color: #67e8f9;
         color: #091318;
       }
-      #touch-steer-pad {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-        padding: 4px;
-        border-radius: 18px;
-        background: rgba(16, 12, 11, 0.32);
-        border: 1px solid rgba(255, 166, 94, 0.24);
+      /* Hide native the beast mobile controls */
+      #mobileControls,
+      .mobileControls,
+      [id="mobileControls"],
+      div[id="mobileControls"],
+      div[style*="z-index: 9999"],
+      div[style*="z-index:9999"] {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        opacity: 0 !important;
+      }
+      .touch-joystick-zone {
+        width: 136px;
+        height: 136px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         touch-action: none;
         pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .touch-joystick-base {
+        position: relative;
+        width: 130px;
+        height: 130px;
+        border-radius: 50%;
+        background: radial-gradient(circle at center, rgba(34, 22, 18, 0.82) 0%, rgba(14, 10, 8, 0.94) 80%);
+        border: 2px solid rgba(255, 154, 77, 0.5);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(255, 154, 77, 0.18);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+      }
+      .joystick-ring {
+        position: absolute;
+        width: 76px;
+        height: 76px;
+        border-radius: 50%;
+        border: 1px dashed rgba(255, 166, 94, 0.35);
+        pointer-events: none;
+      }
+      .joystick-arrow {
+        position: absolute;
+        font-size: 10px;
+        color: rgba(255, 180, 120, 0.45);
+        font-weight: 900;
+        pointer-events: none;
+        user-select: none;
+        transition: color 0.12s ease, transform 0.12s ease;
+      }
+      .joystick-arrow-up { top: 7px; left: 50%; transform: translateX(-50%); }
+      .joystick-arrow-down { bottom: 7px; left: 50%; transform: translateX(-50%); }
+      .joystick-arrow-left { left: 7px; top: 50%; transform: translateY(-50%); }
+      .joystick-arrow-right { right: 7px; top: 50%; transform: translateY(-50%); }
+      .joystick-arrow.active {
+        color: #ff9a4d;
+        text-shadow: 0 0 8px #ff9a4d;
+      }
+      .joystick-arrow-up.active { transform: translateX(-50%) scale(1.35); }
+      .joystick-arrow-down.active { transform: translateX(-50%) scale(1.35); }
+      .joystick-arrow-left.active { transform: translateY(-50%) scale(1.35); }
+      .joystick-arrow-right.active { transform: translateY(-50%) scale(1.35); }
+
+      .touch-joystick-knob {
+        position: absolute;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 32%, #ffbe8d 0%, #e06f28 55%, #7a2807 100%);
+        border: 2px solid #fff2e0;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7), 0 0 16px rgba(255, 154, 77, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+        pointer-events: none;
+        will-change: transform;
+        transform: translate3d(0, 0, 0);
+        transition: transform 0.1s cubic-bezier(0.18, 0.89, 0.32, 1.25);
+      }
+      .touch-joystick-knob.dragging {
+        transition: none;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8), 0 0 24px rgba(255, 170, 85, 0.85), inset 0 2px 5px rgba(255, 255, 255, 0.8);
+      }
+      .knob-cap {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(255, 255, 255, 0.5);
+        background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.28) 0%, rgba(0, 0, 0, 0.45) 100%);
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
       }
       .touch-pedals {
         display: grid;
@@ -676,7 +762,9 @@
         .hud-stats-line { gap: 10px; margin-top: 3px; font-size: 10px; }
         .hud-actions { justify-content: flex-start; }
         .hud-bottom { padding-bottom: 158px; }
-        .touch-btn-steer { width: 64px; height: 64px; }
+        .touch-joystick-zone { width: 124px; height: 124px; }
+        .touch-joystick-base { width: 120px; height: 120px; }
+        .touch-joystick-knob { width: 52px; height: 52px; }
         .touch-pedals { grid-template-columns: repeat(2, 60px); grid-template-rows: 58px 68px; gap: 6px; }
         .touch-btn { width: 60px; height: 60px; }
         .touch-btn-gas, .touch-btn-rev { height: 68px; }
@@ -692,7 +780,9 @@
         .hud-bottom { padding-bottom: 124px; }
         .hud-speed-num { font-size: 26px; }
         .hud-nitro-track { width: 92px; height: 6px; }
-        .touch-btn-steer { width: 64px; height: 62px; }
+        .touch-joystick-zone { width: 114px; height: 114px; }
+        .touch-joystick-base { width: 110px; height: 110px; }
+        .touch-joystick-knob { width: 48px; height: 48px; }
         .touch-pedals { grid-template-columns: repeat(2, 60px); grid-template-rows: 52px 62px; gap: 6px; }
         .touch-btn { width: 60px; }
         .touch-btn-nitro, .touch-btn-brake { height: 52px; }
@@ -988,9 +1078,17 @@
     <div id="hud-touch">
       <div class="touch-left-col">
         <button id="hud-auto-btn" class="touch-auto-btn" type="button">AUTO GAS</button>
-        <div id="touch-steer-pad">
-          <button class="touch-btn touch-btn-steer" type="button" data-touch-key="KeyA" aria-label="Steer left">◄</button>
-          <button class="touch-btn touch-btn-steer" type="button" data-touch-key="KeyD" aria-label="Steer right">►</button>
+        <div id="touch-joystick-zone" class="touch-joystick-zone" aria-label="Steering Joystick">
+          <div id="touch-joystick-base" class="touch-joystick-base">
+            <div class="joystick-ring"></div>
+            <span class="joystick-arrow joystick-arrow-up">▲</span>
+            <span class="joystick-arrow joystick-arrow-left">◀</span>
+            <span class="joystick-arrow joystick-arrow-right">▶</span>
+            <span class="joystick-arrow joystick-arrow-down">▼</span>
+            <div id="touch-joystick-knob" class="touch-joystick-knob">
+              <div class="knob-cap"></div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="touch-pedals">
