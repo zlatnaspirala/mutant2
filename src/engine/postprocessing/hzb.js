@@ -3,14 +3,14 @@ import {DEPTH_BLIT_WGSL, HZB_BUILD_WGSL, SSR_PASS_WGSL} from "../../shaders/hzb/
 export class SSRPass {
   constructor(device, width, height, globalSceneUniformBuffer, mainDepthView) {
     this.device = device;
-    this.width = width;
-    this.height = height;
-    this.mipCount = Math.floor(Math.log2(Math.max(width, height)));
+    this.width = Math.max(1, Math.floor(width) || 1);
+    this.height = Math.max(1, Math.floor(height) || 1);
+    this.mipCount = Math.max(1, Math.floor(Math.log2(Math.max(this.width, this.height))));
     this.enabled = true;
     this._globalSceneUniformBuffer = globalSceneUniformBuffer;
     this.ssrOutputTexture = device.createTexture({
       label: 'SSR out-tex',
-      size: [width, height],
+      size: [this.width, this.height],
       format: 'rgba16float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
@@ -208,8 +208,9 @@ export class SSRPass {
 
   _computeHZBMipParams() {
     this._hzbMipParams = [];
-    this._hzbWgX = new Uint32Array(this.mipCount - 1);
-    this._hzbWgY = new Uint32Array(this.mipCount - 1);
+    const mipLevels = Math.max(0, this.mipCount - 1);
+    this._hzbWgX = new Uint32Array(mipLevels);
+    this._hzbWgY = new Uint32Array(mipLevels);
     for(let mip = 1;mip < this.mipCount;mip++) {
       const dstW = Math.max(1, this.width >> mip);
       const dstH = Math.max(1, this.height >> mip);

@@ -4,604 +4,146 @@ var __export = (target, all) => {
     __defProp(target, name2, { get: all[name2], enumerable: true });
 };
 
-// src/engine/utils.js
-var supportsTouch = "ontouchstart" in window || navigator.msMaxTouchPoints;
-var MeshType = Object.freeze({ MESH: 0, INSTANCED: 1, PROCEDURAL: 2, BVHANIM: 3 });
-var touchStartHandler = function(e) {
-  if (e.touches.length > 1) {
-    e.preventDefault();
-  }
-};
-var touchMoveHandler = function(e) {
-  if (e.touches.length > 1) {
-    e.preventDefault();
-  }
-};
-var gestureStartHandler = function(e) {
-  e.preventDefault();
-};
-var preventZoomApplied = false;
-function preventZoom() {
-  if (preventZoomApplied) return;
-  preventZoomApplied = true;
-  document.addEventListener("touchstart", touchStartHandler, { passive: false });
-  document.addEventListener("touchmove", touchMoveHandler, { passive: false });
-  document.addEventListener("gesturestart", gestureStartHandler);
-}
-var screenOrientationSupported = null;
-function getOrientation() {
-  if (window.innerWidth > window.innerHeight) {
-    return "landscape";
-  } else {
-    return "portrait";
-  }
-}
-function getScreenOrientationSupport() {
-  if (screenOrientationSupported === null) {
-    screenOrientationSupported = !!(screen.orientation && screen.orientation.lock);
-  }
-  return screenOrientationSupported;
-}
-function checkLock() {
-  return getScreenOrientationSupport();
-}
-var cachedUserAgent = navigator.userAgent;
-var mobileRegexPatterns = [/Android/i, /webOS/i, /iPhone/i, /iPad/i, /iPod/i, /BlackBerry/i, /Windows Phone/i];
-var mobileCheckResult = null;
-function isMobile() {
-  if (mobileCheckResult !== null) return mobileCheckResult;
-  if (supportsTouch) {
-    mobileCheckResult = true;
-    return true;
-  }
-  mobileCheckResult = mobileRegexPatterns.some((pattern) => pattern.test(cachedUserAgent));
-  return mobileCheckResult;
-}
-function degToRad(degrees) {
-  return degrees * Math.PI / 180;
-}
-function radToDeg(r2) {
-  return r2 * (180 / Math.PI);
-}
-var scriptManager = {
-  SCRIPT_ID: 0,
-  LOAD: function addScript(src, id2, type2, parent, callback) {
-    var s = document.createElement("script");
-    s.onload = function() {
-      if (typeof callback != "undefined") callback();
+// src/engine/loader-obj.js
+var constructMesh = class {
+  constructor(objectData, inputArg) {
+    this.inputArg = inputArg;
+    this.objectData = objectData;
+    this.create(objectData, inputArg);
+    this.setScale = (s) => {
+      this.inputArg.scale = s;
+      this.create(this.objectData, this.inputArg);
     };
-    if (typeof type2 !== "undefined") {
-      s.setAttribute("type", type2);
-      s.innerHTML = src;
-    } else {
-      s.setAttribute("src", src);
-    }
-    if (typeof id2 !== "undefined") {
-      s.setAttribute("id", id2);
-    }
-    if (typeof parent !== "undefined") {
-      document.getElementById(parent).appendChild(s);
-      if (typeof callback != "undefined") callback();
-    } else {
-      document.body.appendChild(s);
-    }
-  },
-  loadModule: function addScript2(src, id2, type2, parent) {
-    var s = document.createElement("script");
-    s.onload = function() {
-      scriptManager.SCRIPT_ID++;
+    this.updateBuffers = () => {
+      this.inputArg.scale = [0.1, 0.1, 0.1];
+      this.create(this.objectData, this.inputArg);
     };
-    if (typeof type2 === "undefined") {
-      s.setAttribute("type", "module");
-      s.setAttribute("src", src);
-    } else {
-      s.setAttribute("type", type2);
-      s.innerHTML = src;
-    }
-    s.setAttribute("src", src);
-    if (typeof id2 !== "undefined") {
-      s.setAttribute("id", id2);
-    }
-    if (typeof parent !== "undefined") {
-      document.getElementById(parent).appendChild(s);
-    } else {
-      document.body.appendChild(s);
-    }
-  },
-  loadGLSL: function(src) {
-    return new Promise((resolve) => {
-      fetch(src).then((data) => {
-        resolve(data.text());
-      });
-    });
   }
-};
-function OSCILLATOR(min2, max2, step, options2) {
-  if (min2 == null || max2 == null || step == null) {
-    console.log("OSCILLATOR ERROR");
-    return;
-  }
-  var ROOT = this;
-  this.min0 = parseFloat(min2);
-  this.max0 = parseFloat(max2);
-  this.min = this.min0;
-  this.max = this.max0;
-  this.step = parseFloat(step);
-  this.value_ = this.min;
-  this.status = 0;
-  options2 = options2 || {};
-  this.regime = options2.regime || "pingpong";
-  this.resist = parseFloat(options2.resist) || 0;
-  this.resistMode = options2.resistMode || "linear";
-  this.stopEpsilon = options2.stopEpsilon || 0;
-  this.useDelta = options2.useDelta || false;
-  this.on_maximum_value = function() {
-  };
-  this.on_minimum_value = function() {
-  };
-  this.on_stop = function() {
-  };
-  this._applyResist = function() {
-    if (this.resist <= 0) return;
-    var range = this.max - this.min;
-    if (range <= 0) return;
-    var shrink;
-    if (this.resistMode === "exp") {
-      shrink = range * this.resist;
-    } else {
-      shrink = (this.max0 - this.min0) * this.resist;
+  create = (objectData, inputArg, callback) => {
+    if (typeof callback === "undefined") callback = function() {
+    };
+    let initOrientation = [0, 1, 2];
+    var verts = [], vertNormals = [], textures = [], unpacked = {};
+    unpacked.verts = [];
+    unpacked.norms = [];
+    unpacked.textures = [];
+    unpacked.hashindices = {};
+    unpacked.indices = [];
+    unpacked.index = 0;
+    var lines = objectData.split("\n");
+    if (inputArg.swap[0] !== null) {
+      swap(inputArg.swap[0], inputArg.swap[1], initOrientation);
     }
-    this.min += shrink;
-    this.max -= shrink;
-    if (this.min > this.max) {
-      var c = (this.min + this.max) * 0.5;
-      this.min = this.max = c;
-    }
-  };
-  this.UPDATE = function(delta) {
-    var s = this.step;
-    if (this.useDelta && delta !== void 0) {
-      s = s * delta;
-    }
-    switch (this.regime) {
-      // ===== PING-PONG =====
-      case "pingpong":
-        if (this.status === 0) {
-          this.value_ += s;
-          if (this.value_ >= this.max) {
-            this.value_ = this.max;
-            this.status = 1;
-            ROOT.on_maximum_value();
+    var VERTEX_RE = /^v\s/;
+    var NORMAL_RE = /^vn\s/;
+    var TEXTURE_RE = /^vt\s/;
+    var FACE_RE = /^f\s/;
+    var WHITESPACE_RE = /\s+/;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      var elements = line.split(WHITESPACE_RE);
+      elements.shift();
+      if (VERTEX_RE.test(line)) {
+        verts.push.apply(verts, elements);
+      } else if (NORMAL_RE.test(line)) {
+        vertNormals.push.apply(vertNormals, elements);
+      } else if (TEXTURE_RE.test(line)) {
+        textures.push.apply(textures, elements);
+      } else if (FACE_RE.test(line)) {
+        var quad = false;
+        for (var j = 0, eleLen = elements.length; j < eleLen; j++) {
+          if (j === 3 && !quad) {
+            j = 2;
+            quad = true;
           }
-        } else {
-          this.value_ -= s;
-          if (this.value_ <= this.min) {
-            this.value_ = this.min;
-            this.status = 0;
-            this._applyResist();
-            ROOT.on_minimum_value();
+          if (elements[j] in unpacked.hashindices) {
+            unpacked.indices.push(unpacked.hashindices[elements[j]]);
+          } else {
+            var vertex = elements[j].split("/");
+            unpacked.verts.push(+verts[(vertex[0] - 1) * 3 + initOrientation[0]] * inputArg.scale[0]);
+            unpacked.verts.push(+verts[(vertex[0] - 1) * 3 + initOrientation[1]] * inputArg.scale[1]);
+            unpacked.verts.push(+verts[(vertex[0] - 1) * 3 + initOrientation[2]] * inputArg.scale[2]);
+            if (textures.length) {
+              unpacked.textures.push(+textures[(vertex[1] - 1) * 2 + 0]);
+              unpacked.textures.push(+textures[(vertex[1] - 1) * 2 + 1]);
+            }
+            unpacked.norms.push(+vertNormals[(vertex[2] - 1) * 3 + 0]);
+            unpacked.norms.push(+vertNormals[(vertex[2] - 1) * 3 + 1]);
+            unpacked.norms.push(+vertNormals[(vertex[2] - 1) * 3 + 2]);
+            unpacked.hashindices[elements[j]] = unpacked.index;
+            unpacked.indices.push(unpacked.index);
+            unpacked.index += 1;
+          }
+          if (j === 3 && quad) {
+            unpacked.indices.push(unpacked.hashindices[elements[0]]);
           }
         }
-        break;
-      // ===== ONLY MIN → MAX =====
-      case "onlyFromMinToMax":
-        this.value_ += s;
-        if (this.value_ >= this.max) {
-          this.value_ = this.min;
-          this._applyResist();
-          ROOT.on_maximum_value();
-        }
-        break;
-      // ===== MAX → MIN =====
-      case "fromMaxToMin":
-        this.value_ -= s;
-        if (this.value_ <= this.min) {
-          this.value_ = this.max;
-          this._applyResist();
-          ROOT.on_minimum_value();
-        }
-        break;
-      // ===== ONE SHOT =====
-      case "oneShot":
-        this.value_ += s;
-        if (this.value_ >= this.max) {
-          this.value_ = this.max;
-          ROOT.on_stop();
-        }
-        break;
-      // ===== SPRING TO CENTER =====
-      case "springCenter":
-        var center = (this.min + this.max) * 0.5;
-        var force = (center - this.value_) * this.resist;
-        this.value_ += force + s;
-        if (Math.abs(center - this.value_) < this.stopEpsilon) {
-          this.value_ = center;
-          ROOT.on_stop();
-        }
-        break;
-    }
-    if (this.stopEpsilon > 0) {
-      if (this.max - this.min < this.stopEpsilon) {
-        ROOT.on_stop();
       }
     }
-    return this.value_;
+    this.vertices = unpacked.verts;
+    this.vertexNormals = unpacked.norms;
+    this.textures = unpacked.textures;
+    this.indices = unpacked.indices;
+    callback();
+    return this;
   };
-}
-var byId = function(id2) {
-  return document.getElementById(id2);
 };
-function randomFloatFromTo(min2, max2) {
-  return Math.random() * (max2 - min2) + min2;
-}
-var urlQuery = (function() {
-  var query_string = {};
-  var query = window.location.search.substring(1);
-  var vars = query.split("&");
-  for (var i = 0; i < vars.length; i++) {
-    var pair = vars[i].split("=");
-    if (typeof query_string[pair[0]] === "undefined") {
-      query_string[pair[0]] = decodeURIComponent(pair[1]);
-    } else if (typeof query_string[pair[0]] === "string") {
-      var arr = [query_string[pair[0]], decodeURIComponent(pair[1])];
-      query_string[pair[0]] = arr;
-    } else {
-      query_string[pair[0]].push(decodeURIComponent(pair[1]));
-    }
-  }
-  return query_string;
-})();
-var LOG_WARN = "background: gray; color: yellow; font-size:10px";
-var LOG_MATRIX = "font-family: stormfaze;color: #lime; font-size:11px;text-shadow: 2px 2px 4px orangered;background: black;";
-var LOG_FUNNY = "font-family: stormfaze;color: #f1f033; font-size:15px;text-shadow: 2px 2px 4px #f335f4, 4px 4px 4px #d64444, 2px 2px 4px #c160a6, 6px 2px 0px #123de3;background:linear-gradient(90deg,#111,#222);";
-var LOG_FUNNY_SMALL = "font-family: stormfaze;color: #f1f033; font-size:10px;text-shadow: 2px 2px 4px #f335f4, 4px 4px 4px #d64444, 1px 1px 2px #c160a6, 3px 1px 0px #123de3;background:linear-gradient(90deg,#111,#222); ";
-var LOG_FUNNY_ARCADE = "font-family: system-ui; font-size:16px; font-weight:400;color:#ffffff;text-shadow: 2px 2px 6px #000;background:linear-gradient(90deg,#111,#222); padding:12px 18px;";
-var LOG_FUNNY_BIG_NEON = "font-family: stormfaze; font-size:30px; font-weight:900;color:#00ffff;text-shadow: 0 0 5px #01d6d6ff, 0 0 10px #00ffff, 4px 4px 0 #ff00ff;background:black; padding:14px 18px;";
-var LOG_FUNNY_EXTRABIG = "font-family: stormfaze; font-size:230px; font-weight:900;color:#00ffff;text-shadow: 0 0 5px #01d6d6ff, 0 0 10px #00ffff, 4px 4px 0 #ff00ff;background:black; padding:14px 18px;";
-function genName(length2) {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let result2 = "";
-  for (let i = 0; i < length2; i++) {
-    result2 += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result2;
-}
-var meLoader = {
-  create: function(text = "RUN RETURN", callback) {
-    const loader = document.createElement("div");
-    loader.id = "loader";
-    Object.assign(loader.style, {
-      position: "fixed",
-      display: "flex",
-      justifyContent: "center",
-      alignItems: "center",
-      top: "0",
-      left: "0",
-      width: "100vw",
-      height: "100vh",
-      zIndex: 9999,
-      background: "#000000ff",
-      fontFamily: "Orbitron, sans-serif",
-      cursor: "url(./res/icons/default.png) 0 0, auto"
-    });
-    loader.innerHTML = `
-  <div style="
-    font-size: 42px;
-    width: 50vw;
-    margin-top: -15%;
-    font-weight: 900;
-    color: #00ffff;
-    letter-spacing: 4px;
-    text-align: center;
-    text-shadow:
-      0 0 5px #00ffff,
-      0 0 10px #00ffff,
-      0 0 20px #00ffff,
-      0 0 40px #00ffff;
-    animation: glowPulse 1.5s infinite alternate;
-  ">
-    ${text}
-  </div>
-
-  <style>
-    @keyframes glowPulse {
-      from {
-        transform: scale(1);
-        text-shadow:
-          0 0 5px #00ffff,
-          0 0 10px #00ffff,
-          0 0 20px #00ffff;
+var Ajax = function() {
+  var _this = this;
+  this.xmlhttp = new XMLHttpRequest();
+  this.get = function(url, callback) {
+    _this.xmlhttp.onreadystatechange = function() {
+      if (_this.xmlhttp.readyState === 4) {
+        callback(_this.xmlhttp.responseText, _this.xmlhttp.status);
       }
-      to {
-        transform: scale(1.05);
-        text-shadow:
-          0 0 10px #00ffff,
-          0 0 20px #00ffff,
-          0 0 40px #00ffff,
-          0 0 80px #00ffff;
-      }
-    }
-  </style>
-`;
-    if (callback) loader.addEventListener("click", callback);
-    document.body.appendChild(loader);
-  },
-  destroy: function() {
-    if (byId("loader")) document.body.removeChild(byId("loader"));
-  }
+    };
+    _this.xmlhttp.open("GET", url, true);
+    _this.xmlhttp.send();
+  };
 };
-var mb = {
-  root: () => byId("msgBox"),
-  pContent: () => byId("not-content"),
-  copy: function() {
-    navigator.clipboard.writeText(mb.root().children[0].innerText);
-  },
-  c: 0,
-  ic: 0,
-  t: {},
-  setContent: function(content, t2) {
-    var iMsg = document.createElement("div");
-    iMsg.textContent = String(content);
-    iMsg.id = `msgbox-loc-${mb.c}`;
-    mb.root().appendChild(iMsg);
-    iMsg.classList.add("animate1");
-    if (t2 == "ok") {
-      iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin:2px";
-    } else if (t2 == "spacial-case-mob") {
-      iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin-left:-2px";
-    } else {
-      iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin:2px";
-    }
-  },
-  kill: function() {
-    mb.root().remove();
-  },
-  show: function(content, t2, delay2 = 1e3) {
-    mb.setContent(content, t2);
-    mb.root().style.display = "block";
-    var loc2 = mb.c;
-    setTimeout(() => {
-      byId(`msgbox-loc-${loc2}`).classList.remove("fadeInDown");
-      byId(`msgbox-loc-${loc2}`).classList.add("fadeOut");
-      setTimeout(function() {
-        byId(`msgbox-loc-${loc2}`).style.display = "none";
-        byId(`msgbox-loc-${loc2}`).classList.remove("fadeOut");
-        byId(`msgbox-loc-${loc2}`).remove();
-        mb.ic++;
-        if (mb.c == mb.ic) {
-          mb.root().style.display = "none";
-        }
-      }, delay2);
-    }, 3 * delay2);
-    mb.c++;
-  },
-  error: function(content) {
-    if (mb.root() == null) return;
-    mb.root().classList.remove("success");
-    mb.root().classList.add("error");
-    mb.root().classList.add("fadeInDown");
-    mb.show(content, "err");
-  },
-  success: function(content) {
-    if (mb.root() == null) return;
-    mb.root().classList.remove("error");
-    mb.root().classList.add("success");
-    mb.root().classList.add("fadeInDown");
-    mb.show(content, "ok");
+var downloadMeshes = function(nameAndURLs, completionCallback, inputArg) {
+  var semaphore = Object.keys(nameAndURLs).length;
+  var error = false;
+  if (typeof inputArg === "undefined") {
+    var inputArg = {
+      scale: [1, 1, 1],
+      swap: [null]
+    };
   }
-};
-var jsonHeaders = new Headers({
-  "Content-Type": "application/json",
-  "Accept": "application/json"
-});
-var htmlHeader = new Headers({
-  "Content-Type": "text/html",
-  "Accept": "text/plain"
-});
-var FullScreenManagerElement = class {
-  constructor(targetElement = document.documentElement) {
-    this.target = targetElement;
-  }
-  isFullscreen() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
-  }
-  request() {
-    const el2 = this.target;
-    return el2.requestFullscreen?.() || el2.webkitRequestFullscreen?.() || el2.mozRequestFullScreen?.() || el2.msRequestFullscreen?.();
-  }
-  exit() {
-    return document.exitFullscreen?.() || document.webkitExitFullscreen?.() || document.mozCancelFullScreen?.() || document.msExitFullscreen?.();
-  }
-  toggle() {
-    if (this.isFullscreen()) return this.exit();
-    return this.request();
-  }
-  onChange(callback) {
-    [
-      "fullscreenchange",
-      "webkitfullscreenchange",
-      "mozfullscreenchange",
-      "MSFullscreenChange"
-    ].forEach(
-      (evt) => document.addEventListener(evt, () => {
-        callback(this.isFullscreen(), this.target);
-      })
-    );
-  }
-};
-var FullscreenManager = class {
-  constructor() {
-    this.target = document.documentElement;
-  }
-  isFullscreen() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
-  }
-  request() {
-    const el2 = this.target;
-    return el2.requestFullscreen?.() || el2.webkitRequestFullscreen?.() || el2.mozRequestFullScreen?.() || el2.msRequestFullscreen?.();
-  }
-  exit() {
-    return document.exitFullscreen?.() || document.webkitExitFullscreen?.() || document.mozCancelFullScreen?.() || document.msExitFullscreen?.();
-  }
-  toggle() {
-    return this.isFullscreen() ? this.exit() : this.request();
-  }
-  onChange(callback) {
-    [
-      "fullscreenchange",
-      "webkitfullscreenchange",
-      "mozfullscreenchange",
-      "MSFullscreenChange"
-    ].forEach(
-      (evt) => document.addEventListener(evt, () => {
-        callback(this.isFullscreen());
-      })
-    );
-  }
-};
-
-// src/me-config.js
-window.urlQ = urlQuery;
-var gpuSettings = {
-  features: {
-    "shader-f16": true,
-    "float32-filterable": true,
-    "float32-blendable": false,
-    "texture-compression-astc": false,
-    "texture-compression-etc2": false,
-    "bgra8unorm-storage": false,
-    "subgroups": true,
-    "clip-distances": false,
-    "dual-source-blending": false
-  }
-};
-var GPU_FEATURES = {
-  // Automatically enabled by engine
-  GROUP_1: [
-    "indirect-first-instance",
-    "depth32float-stencil8"
-  ],
-  // User can enable these
-  GROUP_2: [
-    "texture-compression-bc",
-    "shader-f16",
-    "float32-filterable",
-    "float32-blendable",
-    "texture-compression-astc",
-    "texture-compression-etc2",
-    "bgra8unorm-storage",
-    "subgroups",
-    "clip-distances",
-    "dual-source-blending"
-  ],
-  // Experimental / future
-  GROUP_3: [
-    "pipeline-statistics-query",
-    "depth-clamping",
-    "multi-planar-formats",
-    "timestamp-query"
-  ]
-};
-var MEConfig = {
-  fsManager: new FullScreenManagerElement(),
-  SHADOW_RES: isMobile() == true ? 256 : 512,
-  MAX_BONES: isMobile() == true ? 70 : 100,
-  MAX_SPOTLIGHTS: isMobile() == true ? 4 : 10,
-  GPUCullingRad: 200,
-  PHYSICS_GROUND_Y: -1,
-  PHYSICS_GROUND_BYX: 100,
-  PHYSICS_GROUND_BYZ: 100,
-  GRAVITY_Y_AXIS: -10,
-  MOUSE_SENS: 0.01,
-  TOUCH_SENS: 0.03,
-  CAM_SPEED: isMobile() == true ? 0.1 : 0.2,
-  LOAD_AFTER_CLICK_MOBILE: false,
-  FORCE_FULL_SCREEN: false,
-  SINGLE_CAMERA: true,
-  CACHE: true,
-  logLoopError: true,
-  construct: function(options2 = {}) {
-    if (urlQ["GRAVITY_Y_AXIS"]) {
-      this.GRAVITY_Y_AXIS = parseInt(urlQ["GRAVITY_Y_AXIS"]);
-    }
-    if (urlQ["PHYSICS_GROUND_BYX"]) {
-      this.PHYSICS_GROUND_BYX = parseInt(urlQ["PHYSICS_GROUND_BYX"]);
-    }
-    if (urlQ["PHYSICS_GROUND_BYZ"]) {
-      this.PHYSICS_GROUND_BYZ = parseInt(urlQ["PHYSICS_GROUND_BYZ"]);
-    }
-    if (urlQ["SHADOW_RES"]) {
-      this.SHADOW_RES = parseInt(urlQ["SHADOW_RES"]);
-    }
-    if (urlQ["MAX_SPOTLIGHTS"]) {
-      this.MAX_SPOTLIGHTS = parseInt(urlQ["MAX_SPOTLIGHTS"]);
-    }
-    if (options2.MAX_SPOTLIGHTS) {
-      this.MAX_SPOTLIGHTS = options2.MAX_SPOTLIGHTS;
-    }
-    if (urlQ["MAX_BONES"]) {
-      this.MAX_BONES = parseInt(urlQ["MAX_BONES"]);
-    }
-    if (options2.MAX_BONES) {
-      this.MAX_BONES = options2.MAX_BONES;
-    }
-    if (urlQ["GPUCullingRad"]) {
-      this.GPUCullingRad = parseInt(urlQ["GPUCullingRad"]);
-    }
-    if (options2.GPUCullingRad) {
-      this.GPUCullingRad = options2.GPUCullingRad;
-    }
-    if (urlQ["TOUCH_SENS"]) {
-      this.TOUCH_SENS = parseInt(urlQ["TOUCH_SENS"]);
-    }
-    if (options2.TOUCH_SENS) {
-      this.TOUCH_SENS = options2.TOUCH_SENS;
-    }
-    if (urlQ["MOUSE_SENS"]) {
-      this.MOUSE_SENS = parseInt(urlQ["MOUSE_SENS"]);
-    }
-    if (options2.MOUSE_SENS) {
-      this.MOUSE_SENS = options2.MOUSE_SENS;
-    }
-    if (urlQ["CAM_SPEED"]) {
-      this.CAM_SPEED = parseInt(urlQ["CAM_SPEED"]);
-    }
-    if (options2.CAM_SPEED) {
-      this.CAM_SPEED = options2.CAM_SPEED;
-    }
-    if (urlQ["LOAD_AFTER_CLICK_MOBILE"]) {
-      this.LOAD_AFTER_CLICK_MOBILE = urlQ["LOAD_AFTER_CLICK_MOBILE"];
-    }
-    if (options2.LOAD_AFTER_CLICK_MOBILE) {
-      this.LOAD_AFTER_CLICK_MOBILE = options2.LOAD_AFTER_CLICK_MOBILE;
-    }
-    if (urlQ["fs"]) {
-      this.FORCE_FULL_SCREEN = Boolean(urlQ["fs"]);
-      console.log(`%cForce fullScreen : ${this.FORCE_FULL_SCREEN}`, LOG_FUNNY_ARCADE);
-      this.fsManager.request();
-      this._fs = () => {
-        this.fsManager.request();
-        setTimeout(() => {
-          dispatchEvent(new CustomEvent("run_mobile_fs", {}));
-        }, 36);
-        window.removeEventListener("click", this._fs);
-      };
-      window.addEventListener("click", this._fs);
-    }
-    if (urlQ["PHYSICS_GROUND_Y"] != null) {
-      this.PHYSICS_GROUND_Y = parseFloat(urlQ["PHYSICS_GROUND_Y"]);
-    }
-  },
-  checkOffScreen: function() {
-    if ("OffscreenCanvas" in window) {
-      console.log(`$cOffscreenCanvas is supported`, LOG_FUNNY_ARCADE);
-      return true;
-    } else {
-      console.log(`%cOffscreenCanvas is NOT supported.`, LOG_FUNNY_ARCADE);
-      return false;
+  if (typeof inputArg.scale === "undefined") inputArg.scale = [1, 1, 1];
+  if (typeof inputArg.swap === "undefined") inputArg.swap = [null];
+  var meshes = {};
+  for (var mesh_name in nameAndURLs) {
+    if (nameAndURLs.hasOwnProperty(mesh_name)) {
+      new Ajax().get(
+        nameAndURLs[mesh_name],
+        /* @__PURE__ */ (function(name2) {
+          return function(data, status) {
+            if (status === 200) {
+              meshes[name2] = new constructMesh(data, inputArg);
+            } else {
+              error = true;
+              console.error('An error has occurred and the mesh "' + name2 + '" could not be downloaded.');
+            }
+            semaphore--;
+            if (semaphore === 0) {
+              if (error) {
+                console.error("An error has occurred and one or meshes has not been downloaded. The execution of the script has terminated.");
+                throw "";
+              }
+              completionCallback(meshes, inputArg.scale);
+            }
+          };
+        })(mesh_name)
+      );
     }
   }
 };
+function play(nameAni) {
+  this.animations.active = nameAni;
+  this.currentAni = this.animations[this.animations.active].from;
+  this.playing = true;
+}
 
 // node_modules/wgpu-matrix/dist/2.x/wgpu-matrix.module.js
 var EPSILON = 1e-6;
@@ -684,9 +226,9 @@ function angle$1(a, b) {
   const ax = a[0];
   const ay = a[1];
   const az = a[2];
-  const bx = a[0];
-  const by = a[1];
-  const bz = a[2];
+  const bx = b[0];
+  const by = b[1];
+  const bz = b[2];
   const mag1 = Math.sqrt(ax * ax + ay * ay + az * az);
   const mag2 = Math.sqrt(bx * bx + by * by + bz * bz);
   const mag = mag1 * mag2;
@@ -942,60 +484,127 @@ function getScaling$1(m, dst) {
   dst[2] = Math.sqrt(zx * zx + zy * zy + zz * zz);
   return dst;
 }
-var vec3Impl = /* @__PURE__ */ Object.freeze({
+function rotateX$2(a, b, rad, dst) {
+  dst = dst || new VecType$1(3);
+  const p = [];
+  const r2 = [];
+  p[0] = a[0] - b[0];
+  p[1] = a[1] - b[1];
+  p[2] = a[2] - b[2];
+  r2[0] = p[0];
+  r2[1] = p[1] * Math.cos(rad) - p[2] * Math.sin(rad);
+  r2[2] = p[1] * Math.sin(rad) + p[2] * Math.cos(rad);
+  dst[0] = r2[0] + b[0];
+  dst[1] = r2[1] + b[1];
+  dst[2] = r2[2] + b[2];
+  return dst;
+}
+function rotateY$2(a, b, rad, dst) {
+  dst = dst || new VecType$1(3);
+  const p = [];
+  const r2 = [];
+  p[0] = a[0] - b[0];
+  p[1] = a[1] - b[1];
+  p[2] = a[2] - b[2];
+  r2[0] = p[2] * Math.sin(rad) + p[0] * Math.cos(rad);
+  r2[1] = p[1];
+  r2[2] = p[2] * Math.cos(rad) - p[0] * Math.sin(rad);
+  dst[0] = r2[0] + b[0];
+  dst[1] = r2[1] + b[1];
+  dst[2] = r2[2] + b[2];
+  return dst;
+}
+function rotateZ$2(a, b, rad, dst) {
+  dst = dst || new VecType$1(3);
+  const p = [];
+  const r2 = [];
+  p[0] = a[0] - b[0];
+  p[1] = a[1] - b[1];
+  p[2] = a[2] - b[2];
+  r2[0] = p[0] * Math.cos(rad) - p[1] * Math.sin(rad);
+  r2[1] = p[0] * Math.sin(rad) + p[1] * Math.cos(rad);
+  r2[2] = p[2];
+  dst[0] = r2[0] + b[0];
+  dst[1] = r2[1] + b[1];
+  dst[2] = r2[2] + b[2];
+  return dst;
+}
+function setLength$1(a, len2, dst) {
+  dst = dst || new VecType$1(3);
+  normalize$2(a, dst);
+  return mulScalar$2(dst, len2, dst);
+}
+function truncate$1(a, maxLen, dst) {
+  dst = dst || new VecType$1(3);
+  if (length$2(a) > maxLen) {
+    return setLength$1(a, maxLen, dst);
+  }
+  return copy$3(a, dst);
+}
+function midpoint$1(a, b, dst) {
+  dst = dst || new VecType$1(3);
+  return lerp$2(a, b, 0.5, dst);
+}
+var vec3Impl = {
   __proto__: null,
-  create: create$4,
-  setDefaultType: setDefaultType$5,
-  fromValues: fromValues$2,
-  set: set$3,
-  ceil: ceil$1,
-  floor: floor$1,
-  round: round$1,
-  clamp: clamp$1,
   add: add$2,
   addScaled: addScaled$1,
   angle: angle$1,
-  subtract: subtract$2,
-  sub: sub$2,
-  equalsApproximately: equalsApproximately$3,
+  ceil: ceil$1,
+  clamp: clamp$1,
+  clone: clone$3,
+  copy: copy$3,
+  create: create$4,
+  cross,
+  dist: dist$1,
+  distSq: distSq$1,
+  distance: distance$1,
+  distanceSq: distanceSq$1,
+  div: div$1,
+  divScalar: divScalar$2,
+  divide: divide$1,
+  dot: dot$2,
   equals: equals$3,
+  equalsApproximately: equalsApproximately$3,
+  floor: floor$1,
+  fromValues: fromValues$2,
+  getAxis: getAxis$1,
+  getScaling: getScaling$1,
+  getTranslation: getTranslation$1,
+  inverse: inverse$3,
+  invert: invert$2,
+  len: len$2,
+  lenSq: lenSq$2,
+  length: length$2,
+  lengthSq: lengthSq$2,
   lerp: lerp$2,
   lerpV: lerpV$1,
   max: max$1,
+  midpoint: midpoint$1,
   min: min$1,
-  mulScalar: mulScalar$2,
-  scale: scale$3,
-  divScalar: divScalar$2,
-  inverse: inverse$3,
-  invert: invert$2,
-  cross,
-  dot: dot$2,
-  length: length$2,
-  len: len$2,
-  lengthSq: lengthSq$2,
-  lenSq: lenSq$2,
-  distance: distance$1,
-  dist: dist$1,
-  distanceSq: distanceSq$1,
-  distSq: distSq$1,
-  normalize: normalize$2,
-  negate: negate$2,
-  copy: copy$3,
-  clone: clone$3,
-  multiply: multiply$3,
   mul: mul$3,
-  divide: divide$1,
-  div: div$1,
+  mulScalar: mulScalar$2,
+  multiply: multiply$3,
+  negate: negate$2,
+  normalize: normalize$2,
   random,
-  zero: zero$1,
+  rotateX: rotateX$2,
+  rotateY: rotateY$2,
+  rotateZ: rotateZ$2,
+  round: round$1,
+  scale: scale$3,
+  set: set$3,
+  setDefaultType: setDefaultType$5,
+  setLength: setLength$1,
+  sub: sub$2,
+  subtract: subtract$2,
+  transformMat3,
   transformMat4: transformMat4$1,
   transformMat4Upper3x3,
-  transformMat3,
   transformQuat,
-  getTranslation: getTranslation$1,
-  getAxis: getAxis$1,
-  getScaling: getScaling$1
-});
+  truncate: truncate$1,
+  zero: zero$1
+};
 var MatType = Float32Array;
 function setDefaultType$3(ctor) {
   const oldType = MatType;
@@ -1446,9 +1055,9 @@ function getAxis(m, axis, dst) {
   dst[2] = m[off + 2];
   return dst;
 }
-function setAxis(a, v, axis, dst) {
-  if (dst !== a) {
-    dst = copy$2(a, dst);
+function setAxis(m, v, axis, dst) {
+  if (dst !== m) {
+    dst = copy$2(m, dst);
   }
   const off = axis * 4;
   dst[off + 0] = v[0];
@@ -1489,12 +1098,39 @@ function perspective(fieldOfViewYInRadians, aspect, zNear, zFar, dst) {
   dst[12] = 0;
   dst[13] = 0;
   dst[15] = 0;
-  if (zFar === Infinity) {
-    dst[10] = -1;
-    dst[14] = -zNear;
-  } else {
+  if (Number.isFinite(zFar)) {
     const rangeInv = 1 / (zNear - zFar);
     dst[10] = zFar * rangeInv;
+    dst[14] = zFar * zNear * rangeInv;
+  } else {
+    dst[10] = -1;
+    dst[14] = -zNear;
+  }
+  return dst;
+}
+function perspectiveReverseZ(fieldOfViewYInRadians, aspect, zNear, zFar = Infinity, dst) {
+  dst = dst || new MatType(16);
+  const f = 1 / Math.tan(fieldOfViewYInRadians * 0.5);
+  dst[0] = f / aspect;
+  dst[1] = 0;
+  dst[2] = 0;
+  dst[3] = 0;
+  dst[4] = 0;
+  dst[5] = f;
+  dst[6] = 0;
+  dst[7] = 0;
+  dst[8] = 0;
+  dst[9] = 0;
+  dst[11] = -1;
+  dst[12] = 0;
+  dst[13] = 0;
+  dst[15] = 0;
+  if (zFar === Infinity) {
+    dst[10] = 0;
+    dst[14] = zNear;
+  } else {
+    const rangeInv = 1 / (zFar - zNear);
+    dst[10] = zNear * rangeInv;
     dst[14] = zFar * zNear * rangeInv;
   }
   return dst;
@@ -1540,6 +1176,34 @@ function frustum(left2, right2, bottom, top, near, far, dst) {
   dst[13] = 0;
   dst[14] = near * far / dz;
   dst[15] = 0;
+  return dst;
+}
+function frustumReverseZ(left2, right2, bottom, top, near, far = Infinity, dst) {
+  dst = dst || new MatType(16);
+  const dx = right2 - left2;
+  const dy = top - bottom;
+  dst[0] = 2 * near / dx;
+  dst[1] = 0;
+  dst[2] = 0;
+  dst[3] = 0;
+  dst[4] = 0;
+  dst[5] = 2 * near / dy;
+  dst[6] = 0;
+  dst[7] = 0;
+  dst[8] = (left2 + right2) / dx;
+  dst[9] = (top + bottom) / dy;
+  dst[11] = -1;
+  dst[12] = 0;
+  dst[13] = 0;
+  dst[15] = 0;
+  if (far === Infinity) {
+    dst[10] = 0;
+    dst[14] = near;
+  } else {
+    const rangeInv = 1 / (far - near);
+    dst[10] = near * rangeInv;
+    dst[14] = far * near * rangeInv;
+  }
   return dst;
 }
 var xAxis;
@@ -2024,53 +1688,55 @@ function uniformScale(m, s, dst) {
   }
   return dst;
 }
-var mat4Impl = /* @__PURE__ */ Object.freeze({
+var mat4Impl = {
   __proto__: null,
-  setDefaultType: setDefaultType$3,
+  aim,
+  axisRotate,
+  axisRotation,
+  cameraAim,
+  clone: clone$2,
+  copy: copy$2,
   create: create$2,
-  set: set$2,
+  determinant,
+  equals: equals$2,
+  equalsApproximately: equalsApproximately$2,
   fromMat3,
   fromQuat,
-  negate: negate$1,
-  copy: copy$2,
-  clone: clone$2,
-  equalsApproximately: equalsApproximately$2,
-  equals: equals$2,
-  identity: identity$1,
-  transpose,
-  inverse: inverse$2,
-  determinant,
-  invert: invert$1,
-  multiply: multiply$2,
-  mul: mul$2,
-  setTranslation,
-  getTranslation,
-  getAxis,
-  setAxis,
-  getScaling,
-  perspective,
-  ortho,
   frustum,
-  aim,
-  cameraAim,
+  frustumReverseZ,
+  getAxis,
+  getScaling,
+  getTranslation,
+  identity: identity$1,
+  inverse: inverse$2,
+  invert: invert$1,
   lookAt,
-  translation,
-  translate,
-  rotationX,
-  rotateX: rotateX$1,
-  rotationY,
-  rotateY: rotateY$1,
-  rotationZ,
-  rotateZ: rotateZ$1,
-  axisRotation,
-  rotation,
-  axisRotate,
+  mul: mul$2,
+  multiply: multiply$2,
+  negate: negate$1,
+  ortho,
+  perspective,
+  perspectiveReverseZ,
   rotate,
-  scaling,
+  rotateX: rotateX$1,
+  rotateY: rotateY$1,
+  rotateZ: rotateZ$1,
+  rotation,
+  rotationX,
+  rotationY,
+  rotationZ,
   scale: scale$2,
-  uniformScaling,
-  uniformScale
-});
+  scaling,
+  set: set$2,
+  setAxis,
+  setDefaultType: setDefaultType$3,
+  setTranslation,
+  translate,
+  translation,
+  transpose,
+  uniformScale,
+  uniformScaling
+};
 var VecType = Float32Array;
 function setDefaultType$1(ctor) {
   const oldType = VecType;
@@ -2333,51 +1999,941 @@ function transformMat4(v, m, dst) {
   dst[3] = m[3] * x2 + m[7] * y2 + m[11] * z + m[15] * w;
   return dst;
 }
-var vec4Impl = /* @__PURE__ */ Object.freeze({
+function setLength(a, len2, dst) {
+  dst = dst || new VecType(4);
+  normalize(a, dst);
+  return mulScalar(dst, len2, dst);
+}
+function truncate(a, maxLen, dst) {
+  dst = dst || new VecType(4);
+  if (length(a) > maxLen) {
+    return setLength(a, maxLen, dst);
+  }
+  return copy(a, dst);
+}
+function midpoint(a, b, dst) {
+  dst = dst || new VecType(4);
+  return lerp(a, b, 0.5, dst);
+}
+var vec4Impl = {
   __proto__: null,
-  create,
-  setDefaultType: setDefaultType$1,
-  fromValues,
-  set,
-  ceil,
-  floor,
-  round,
-  clamp,
   add,
   addScaled,
-  subtract,
-  sub,
-  equalsApproximately,
+  ceil,
+  clamp,
+  clone,
+  copy,
+  create,
+  dist,
+  distSq,
+  distance,
+  distanceSq,
+  div,
+  divScalar,
+  divide,
+  dot,
   equals,
+  equalsApproximately,
+  floor,
+  fromValues,
+  inverse,
+  invert,
+  len,
+  lenSq,
+  length,
+  lengthSq,
   lerp,
   lerpV,
   max,
+  midpoint,
   min,
-  mulScalar,
-  scale: scale2,
-  divScalar,
-  inverse,
-  invert,
-  dot,
-  length,
-  len,
-  lengthSq,
-  lenSq,
-  distance,
-  dist,
-  distanceSq,
-  distSq,
-  normalize,
-  negate,
-  copy,
-  clone,
-  multiply,
   mul,
-  divide,
-  div,
-  zero,
-  transformMat4
+  mulScalar,
+  multiply,
+  negate,
+  normalize,
+  round,
+  scale: scale2,
+  set,
+  setDefaultType: setDefaultType$1,
+  setLength,
+  sub,
+  subtract,
+  transformMat4,
+  truncate,
+  zero
+};
+
+// src/engine/raycast.js
+var touchCoordinate = {
+  enabled: false,
+  x: 0,
+  y: 0,
+  stopOnFirstDetectedHit: false
+};
+var _invProj = mat4Impl.create();
+var _invView = mat4Impl.create();
+var _clip = new Float32Array([0, 0, 1, 1]);
+var _rayOrigin = new Float32Array(3);
+var rayHitClick = {
+  hitObject: null,
+  hitPoint: null,
+  hitNormal: null,
+  hitDistance: null,
+  rayOrigin: null,
+  rayDirection: null,
+  screenCoords: null,
+  camera: null,
+  timestamp: null,
+  button: null,
+  eventName: null
+};
+var rayHitMouseDown = {
+  hitObject: null,
+  hitPoint: null,
+  hitNormal: null,
+  hitDistance: null,
+  rayOrigin: null,
+  rayDirection: null,
+  screenCoords: null,
+  camera: null,
+  timestamp: null,
+  button: null,
+  eventName: null
+};
+var rayHitMouseMove = {
+  hitObject: null,
+  hitPoint: null,
+  hitNormal: null,
+  hitDistance: null,
+  rayOrigin: null,
+  rayDirection: null,
+  screenCoords: null,
+  camera: null,
+  timestamp: null,
+  button: null,
+  eventName: null
+};
+var rayHitEventClick = new CustomEvent("ray.hit.event", { detail: rayHitClick });
+var rayHitEventMouseDown = new CustomEvent("ray.hit.mousedown", { detail: rayHitMouseDown });
+var rayHitEventMouseMove = new CustomEvent("ray.hit.event.mm", { detail: rayHitMouseMove });
+function getRayFromMouse(event, canvas, camera) {
+  const rect = canvas.getBoundingClientRect();
+  let x2, y2;
+  if (document.pointerLockElement === canvas) {
+    x2 = 0;
+    y2 = 0;
+  } else {
+    x2 = (event.clientX - rect.left) / rect.width * 2 - 1;
+    y2 = -((event.clientY - rect.top) / rect.height * 2 - 1);
+  }
+  mat4Impl.inverse(camera.projectionMatrix, _invProj);
+  mat4Impl.inverse(camera.view, _invView);
+  _clip[0] = x2;
+  _clip[1] = y2;
+  let eye = vec4Impl.transformMat4(_clip, _invProj);
+  eye = [eye[0], eye[1], -1, 0];
+  const worldDir4 = vec4Impl.transformMat4(eye, _invView);
+  const rayDirection = vec3Impl.normalize([worldDir4[0], worldDir4[1], worldDir4[2]]);
+  _rayOrigin[0] = camera.position[0];
+  _rayOrigin[1] = camera.position[1];
+  _rayOrigin[2] = camera.position[2];
+  return { rayOrigin: _rayOrigin, rayDirection, screen: { x: x2, y: y2 } };
+}
+function rayIntersectsSphere(rayOrigin, rayDirection, sphereCenter, sphereRadius) {
+  const center = [sphereCenter.x, sphereCenter.y, sphereCenter.z];
+  const oc = vec3Impl.subtract(rayOrigin, center);
+  const a = vec3Impl.dot(rayDirection, rayDirection);
+  const b = 2 * vec3Impl.dot(oc, rayDirection);
+  const c = vec3Impl.dot(oc, oc) - sphereRadius * sphereRadius;
+  const discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) return null;
+  const t2 = (-b - Math.sqrt(discriminant)) / (2 * a);
+  if (t2 < 0) return null;
+  const hitPoint = vec3Impl.add(rayOrigin, vec3Impl.mulScalar(rayDirection, t2));
+  const hitNormal = vec3Impl.normalize(vec3Impl.subtract(hitPoint, center));
+  return { t: t2, hitPoint, hitNormal };
+}
+function rayIntersectsAABB(rayOrigin, rayDirection, boxMin, boxMax) {
+  let tmin = (boxMin[0] - rayOrigin[0]) / rayDirection[0];
+  let tmax = (boxMax[0] - rayOrigin[0]) / rayDirection[0];
+  if (tmin > tmax) [tmin, tmax] = [tmax, tmin];
+  let tymin = (boxMin[1] - rayOrigin[1]) / rayDirection[1];
+  let tymax = (boxMax[1] - rayOrigin[1]) / rayDirection[1];
+  if (tymin > tymax) [tymin, tymax] = [tymax, tymin];
+  if (tmin > tymax || tymin > tmax) return null;
+  if (tymin > tmin) tmin = tymin;
+  if (tymax < tmax) tmax = tymax;
+  let tzmin = (boxMin[2] - rayOrigin[2]) / rayDirection[2];
+  let tzmax = (boxMax[2] - rayOrigin[2]) / rayDirection[2];
+  if (tzmin > tzmax) [tzmin, tzmax] = [tzmax, tzmin];
+  if (tmin > tzmax || tzmin > tmax) return null;
+  const t2 = Math.max(tmin, 0);
+  const hitPoint = vec3Impl.add(rayOrigin, vec3Impl.mulScalar(rayDirection, t2));
+  return { t: t2, hitPoint };
+}
+function computeWorldVertsAndAABB(object) {
+  const mesh = object.meshA || object.mesh;
+  const verts = mesh?.vertices;
+  if (!verts?.length) return null;
+  let local2 = mesh._raycastLocalAABB;
+  if (!local2 || local2.vertices !== verts || local2.length !== verts.length) {
+    const min3 = [Infinity, Infinity, Infinity];
+    const max3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < verts.length; i += 3) {
+      const x2 = verts[i], y2 = verts[i + 1], z = verts[i + 2];
+      if (x2 < min3[0]) min3[0] = x2;
+      if (y2 < min3[1]) min3[1] = y2;
+      if (z < min3[2]) min3[2] = z;
+      if (x2 > max3[0]) max3[0] = x2;
+      if (y2 > max3[1]) max3[1] = y2;
+      if (z > max3[2]) max3[2] = z;
+    }
+    local2 = mesh._raycastLocalAABB = { vertices: verts, length: verts.length, min: min3, max: max3 };
+  }
+  const modelMatrix = object.getModelMatrix(object.position, true);
+  const box = object._aabbCache || (object._aabbCache = {
+    boxMin: [Infinity, Infinity, Infinity],
+    boxMax: [-Infinity, -Infinity, -Infinity]
+  });
+  const min2 = box.boxMin, max2 = box.boxMax;
+  min2[0] = min2[1] = min2[2] = Infinity;
+  max2[0] = max2[1] = max2[2] = -Infinity;
+  const lx = local2.min, hx = local2.max;
+  for (let mask = 0; mask < 8; mask++) {
+    const x2 = mask & 1 ? hx[0] : lx[0];
+    const y2 = mask & 2 ? hx[1] : lx[1];
+    const z = mask & 4 ? hx[2] : lx[2];
+    const wx = modelMatrix[0] * x2 + modelMatrix[4] * y2 + modelMatrix[8] * z + modelMatrix[12];
+    const wy = modelMatrix[1] * x2 + modelMatrix[5] * y2 + modelMatrix[9] * z + modelMatrix[13];
+    const wz = modelMatrix[2] * x2 + modelMatrix[6] * y2 + modelMatrix[10] * z + modelMatrix[14];
+    if (wx < min2[0]) min2[0] = wx;
+    if (wy < min2[1]) min2[1] = wy;
+    if (wz < min2[2]) min2[2] = wz;
+    if (wx > max2[0]) max2[0] = wx;
+    if (wy > max2[1]) max2[1] = wy;
+    if (wz > max2[2]) max2[2] = wz;
+  }
+  box.modelMatrix = modelMatrix;
+  box.x = object.position.x;
+  box.y = object.position.y;
+  box.z = object.position.z;
+  return box;
+}
+function dispatchRayHitEvent(canvas, data) {
+  const e = data.eventName === "click" ? rayHitEventClick : data.eventName === "mousedown" ? rayHitEventMouseDown : rayHitEventMouseMove;
+  e.detail.hitObject = data.hitObject;
+  e.detail.hitPoint = data.hitPoint;
+  e.detail.hitNormal = data.hitNormal;
+  e.detail.hitDistance = data.hitDistance;
+  e.detail.rayOrigin = data.rayOrigin;
+  e.detail.rayDirection = data.rayDirection;
+  e.detail.screenCoords = data.screenCoords;
+  e.detail.camera = data.camera;
+  e.detail.timestamp = data.timestamp;
+  e.detail.button = data.button;
+  e.detail.eventName = data.eventName;
+  canvas.dispatchEvent(e);
+}
+function addRaycastsListener(canvasId = "canvas1", eventName = "click") {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) {
+    console.warn(`[Raycaster] Canvas with id '${canvasId}' not found.`);
+    return;
+  }
+  canvas.addEventListener(eventName, (event) => {
+    const camera = app.cameras[app.mainCameraParams.type];
+    const { rayOrigin, rayDirection, screen: screen2 } = getRayFromMouse(event, canvas, camera);
+    let closestHit = null;
+    for (const object of app.mainRenderBundle) {
+      if (!object?.raycast?.enabled || typeof object.getModelMatrix !== "function") continue;
+      const bounds = computeWorldVertsAndAABB(object);
+      if (!bounds) continue;
+      const { boxMin, boxMax } = bounds;
+      const hitAABB = rayIntersectsAABB(rayOrigin, rayDirection, boxMin, boxMax);
+      if (!hitAABB) continue;
+      const sphereHit = rayIntersectsSphere(rayOrigin, rayDirection, object.position, object.raycast.radius);
+      const hit = sphereHit || hitAABB;
+      if (hit && (!closestHit || hit.t < closestHit.t)) {
+        closestHit = { ...hit, hitObject: object };
+        if (touchCoordinate.stopOnFirstDetectedHit) break;
+      }
+    }
+    if (closestHit) {
+      dispatchRayHitEvent(canvas, {
+        hitObject: closestHit.hitObject,
+        hitPoint: closestHit.hitPoint,
+        hitNormal: closestHit.hitNormal || null,
+        hitDistance: closestHit.t,
+        rayOrigin,
+        rayDirection,
+        screenCoords: screen2,
+        camera,
+        timestamp: performance.now(),
+        button: event.button,
+        eventName
+      });
+    }
+  });
+}
+function addRaycastsAABBListener(canvasId = "canvas1", eventName = "click") {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) {
+    console.warn(`[Raycaster] Canvas with id '${canvasId}' not found.`);
+    return;
+  }
+  canvas.addEventListener(eventName, (event) => {
+    const camera = app.cameras[app.mainCameraParams.type];
+    const { rayOrigin, rayDirection, screen: screen2 } = getRayFromMouse(event, canvas, camera);
+    let closestHit = null;
+    for (const object of app.mainRenderBundle) {
+      if (!object.raycast?.enabled || !object.getModelMatrix) continue;
+      const { boxMin, boxMax } = computeWorldVertsAndAABB(object);
+      const hitAABB = rayIntersectsAABB(rayOrigin, rayDirection, boxMin, boxMax);
+      if (!hitAABB) continue;
+      const hit = hitAABB;
+      if (hit && (!closestHit || hit.t < closestHit.t)) {
+        closestHit = { ...hit, hitObject: object };
+        if (touchCoordinate.stopOnFirstDetectedHit) break;
+      }
+    }
+    if (closestHit) {
+      dispatchRayHitEvent(canvas, {
+        hitObject: closestHit.hitObject,
+        hitPoint: closestHit.hitPoint,
+        hitNormal: closestHit.hitNormal || null,
+        hitDistance: closestHit.t,
+        rayOrigin,
+        rayDirection,
+        screenCoords: screen2,
+        camera,
+        timestamp: performance.now(),
+        button: event.button,
+        eventName
+      });
+    }
+  });
+}
+
+// src/engine/utils.js
+var supportsTouch = "ontouchstart" in window || navigator.msMaxTouchPoints;
+var MeshType = Object.freeze({ MESH: 0, INSTANCED: 1, PROCEDURAL: 2, BVHANIM: 3 });
+var touchStartHandler = function(e) {
+  if (e.touches.length > 1) {
+    e.preventDefault();
+  }
+};
+var touchMoveHandler = function(e) {
+  if (e.touches.length > 1) {
+    e.preventDefault();
+  }
+};
+var gestureStartHandler = function(e) {
+  e.preventDefault();
+};
+var preventZoomApplied = false;
+function preventZoom() {
+  if (preventZoomApplied) return;
+  preventZoomApplied = true;
+  document.addEventListener("touchstart", touchStartHandler, { passive: false });
+  document.addEventListener("touchmove", touchMoveHandler, { passive: false });
+  document.addEventListener("gesturestart", gestureStartHandler);
+}
+var screenOrientationSupported = null;
+function getOrientation() {
+  if (window.innerWidth > window.innerHeight) {
+    return "landscape";
+  } else {
+    return "portrait";
+  }
+}
+function getScreenOrientationSupport() {
+  if (screenOrientationSupported === null) {
+    screenOrientationSupported = !!(screen.orientation && screen.orientation.lock);
+  }
+  return screenOrientationSupported;
+}
+function checkLock() {
+  return getScreenOrientationSupport();
+}
+var cachedUserAgent = navigator.userAgent;
+var mobileRegexPatterns = [/Android/i, /webOS/i, /iPhone/i, /iPad/i, /iPod/i, /BlackBerry/i, /Windows Phone/i];
+var mobileCheckResult = null;
+function isMobile() {
+  if (mobileCheckResult !== null) return mobileCheckResult;
+  if (supportsTouch) {
+    mobileCheckResult = true;
+    return true;
+  }
+  mobileCheckResult = mobileRegexPatterns.some((pattern) => pattern.test(cachedUserAgent));
+  return mobileCheckResult;
+}
+function vecOf(p) {
+  if (p == null) return null;
+  if (p.x !== void 0) return p;
+  return { x: p[0], y: p[1], z: p[2] };
+}
+function degToRad(degrees) {
+  return degrees * Math.PI / 180;
+}
+function radToDeg(r2) {
+  return r2 * (180 / Math.PI);
+}
+var scriptManager = {
+  SCRIPT_ID: 0,
+  LOAD: function addScript(src, id2, type2, parent, callback) {
+    var s = document.createElement("script");
+    s.onload = function() {
+      if (typeof callback != "undefined") callback();
+    };
+    if (typeof type2 !== "undefined") {
+      s.setAttribute("type", type2);
+      s.innerHTML = src;
+    } else {
+      s.setAttribute("src", src);
+    }
+    if (typeof id2 !== "undefined") {
+      s.setAttribute("id", id2);
+    }
+    if (typeof parent !== "undefined") {
+      document.getElementById(parent).appendChild(s);
+      if (typeof callback != "undefined") callback();
+    } else {
+      document.body.appendChild(s);
+    }
+  },
+  loadModule: function addScript2(src, id2, type2, parent) {
+    var s = document.createElement("script");
+    s.onload = function() {
+      scriptManager.SCRIPT_ID++;
+    };
+    if (typeof type2 === "undefined") {
+      s.setAttribute("type", "module");
+      s.setAttribute("src", src);
+    } else {
+      s.setAttribute("type", type2);
+      s.innerHTML = src;
+    }
+    s.setAttribute("src", src);
+    if (typeof id2 !== "undefined") {
+      s.setAttribute("id", id2);
+    }
+    if (typeof parent !== "undefined") {
+      document.getElementById(parent).appendChild(s);
+    } else {
+      document.body.appendChild(s);
+    }
+  },
+  loadGLSL: function(src) {
+    return new Promise((resolve) => {
+      fetch(src).then((data) => {
+        resolve(data.text());
+      });
+    });
+  }
+};
+function OSCILLATOR(min2, max2, step, options2) {
+  if (min2 == null || max2 == null || step == null) {
+    console.log("OSCILLATOR ERROR");
+    return;
+  }
+  var ROOT = this;
+  this.min0 = parseFloat(min2);
+  this.max0 = parseFloat(max2);
+  this.min = this.min0;
+  this.max = this.max0;
+  this.step = parseFloat(step);
+  this.value_ = this.min;
+  this.status = 0;
+  options2 = options2 || {};
+  this.regime = options2.regime || "pingpong";
+  this.resist = parseFloat(options2.resist) || 0;
+  this.resistMode = options2.resistMode || "linear";
+  this.stopEpsilon = options2.stopEpsilon || 0;
+  this.useDelta = options2.useDelta || false;
+  this.on_maximum_value = function() {
+  };
+  this.on_minimum_value = function() {
+  };
+  this.on_stop = function() {
+  };
+  this._applyResist = function() {
+    if (this.resist <= 0) return;
+    var range = this.max - this.min;
+    if (range <= 0) return;
+    var shrink;
+    if (this.resistMode === "exp") {
+      shrink = range * this.resist;
+    } else {
+      shrink = (this.max0 - this.min0) * this.resist;
+    }
+    this.min += shrink;
+    this.max -= shrink;
+    if (this.min > this.max) {
+      var c = (this.min + this.max) * 0.5;
+      this.min = this.max = c;
+    }
+  };
+  this.UPDATE = function(delta) {
+    var s = this.step;
+    if (this.useDelta && delta !== void 0) {
+      s = s * delta;
+    }
+    switch (this.regime) {
+      // ===== PING-PONG =====
+      case "pingpong":
+        if (this.status === 0) {
+          this.value_ += s;
+          if (this.value_ >= this.max) {
+            this.value_ = this.max;
+            this.status = 1;
+            ROOT.on_maximum_value();
+          }
+        } else {
+          this.value_ -= s;
+          if (this.value_ <= this.min) {
+            this.value_ = this.min;
+            this.status = 0;
+            this._applyResist();
+            ROOT.on_minimum_value();
+          }
+        }
+        break;
+      // ===== ONLY MIN → MAX =====
+      case "onlyFromMinToMax":
+        this.value_ += s;
+        if (this.value_ >= this.max) {
+          this.value_ = this.min;
+          this._applyResist();
+          ROOT.on_maximum_value();
+        }
+        break;
+      // ===== MAX → MIN =====
+      case "fromMaxToMin":
+        this.value_ -= s;
+        if (this.value_ <= this.min) {
+          this.value_ = this.max;
+          this._applyResist();
+          ROOT.on_minimum_value();
+        }
+        break;
+      // ===== ONE SHOT =====
+      case "oneShot":
+        this.value_ += s;
+        if (this.value_ >= this.max) {
+          this.value_ = this.max;
+          ROOT.on_stop();
+        }
+        break;
+      // ===== SPRING TO CENTER =====
+      case "springCenter":
+        var center = (this.min + this.max) * 0.5;
+        var force = (center - this.value_) * this.resist;
+        this.value_ += force + s;
+        if (Math.abs(center - this.value_) < this.stopEpsilon) {
+          this.value_ = center;
+          ROOT.on_stop();
+        }
+        break;
+    }
+    if (this.stopEpsilon > 0) {
+      if (this.max - this.min < this.stopEpsilon) {
+        ROOT.on_stop();
+      }
+    }
+    return this.value_;
+  };
+}
+var byId = function(id2) {
+  return document.getElementById(id2);
+};
+function randomFloatFromTo(min2, max2) {
+  return Math.random() * (max2 - min2) + min2;
+}
+function randomIntFromTo(min2, max2) {
+  if (typeof min2 === "object" || typeof max2 === "object") {
+    console.log(
+      "SYS : warning Desciption : Replace object with string , this >> " + typeof min2 + " and " + typeof min2 + " << must be string or number."
+    );
+  } else if (typeof min2 === "undefined" || typeof max2 === "undefined") {
+    console.log(
+      "SYS : warning Desciption : arguments (min, max) cant be undefined , this >> " + typeof min2 + " and " + typeof min2 + " << must be string or number."
+    );
+  } else {
+    return Math.floor(Math.random() * (max2 - min2 + 1) + min2);
+  }
+}
+var urlQuery = (function() {
+  var query_string = {};
+  var query = window.location.search.substring(1);
+  var vars = query.split("&");
+  for (var i = 0; i < vars.length; i++) {
+    var pair = vars[i].split("=");
+    if (typeof query_string[pair[0]] === "undefined") {
+      query_string[pair[0]] = decodeURIComponent(pair[1]);
+    } else if (typeof query_string[pair[0]] === "string") {
+      var arr = [query_string[pair[0]], decodeURIComponent(pair[1])];
+      query_string[pair[0]] = arr;
+    } else {
+      query_string[pair[0]].push(decodeURIComponent(pair[1]));
+    }
+  }
+  return query_string;
+})();
+var LOG_WARN = "background: gray; color: yellow; font-size:10px";
+var LOG_MATRIX = "font-family: stormfaze;color: #lime; font-size:11px;text-shadow: 2px 2px 4px orangered;background: black;";
+var LOG_FUNNY = "font-family: stormfaze;color: #f1f033; font-size:15px;text-shadow: 2px 2px 4px #f335f4, 4px 4px 4px #d64444, 2px 2px 4px #c160a6, 6px 2px 0px #123de3;background:linear-gradient(90deg,#111,#222);";
+var LOG_FUNNY_SMALL = "font-family: stormfaze;color: #f1f033; font-size:10px;text-shadow: 2px 2px 4px #f335f4, 4px 4px 4px #d64444, 1px 1px 2px #c160a6, 3px 1px 0px #123de3;background:linear-gradient(90deg,#111,#222); ";
+var LOG_FUNNY_ARCADE = "font-family: system-ui; font-size:16px; font-weight:400;color:#ffffff;text-shadow: 2px 2px 6px #000;background:linear-gradient(90deg,#111,#222); padding:12px 18px;";
+var LOG_FUNNY_BIG_NEON = "font-family: stormfaze; font-size:30px; font-weight:900;color:#00ffff;text-shadow: 0 0 5px #01d6d6ff, 0 0 10px #00ffff, 4px 4px 0 #ff00ff;background:black; padding:14px 18px;";
+var LOG_FUNNY_EXTRABIG = "font-family: stormfaze; font-size:230px; font-weight:900;color:#00ffff;text-shadow: 0 0 5px #01d6d6ff, 0 0 10px #00ffff, 4px 4px 0 #ff00ff;background:black; padding:14px 18px;";
+function genName(length2) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let result2 = "";
+  for (let i = 0; i < length2; i++) {
+    result2 += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result2;
+}
+var meLoader = {
+  create: function(text = "RUN RETURN", callback) {
+    const loader = document.createElement("div");
+    loader.id = "loader";
+    Object.assign(loader.style, {
+      position: "fixed",
+      display: "flex",
+      justifyContent: "center",
+      alignItems: "center",
+      top: "0",
+      left: "0",
+      width: "100vw",
+      height: "100vh",
+      zIndex: 9999,
+      background: "#000000ff",
+      fontFamily: "Orbitron, sans-serif",
+      cursor: "url(./res/icons/default.png) 0 0, auto"
+    });
+    loader.innerHTML = `
+  <div style="
+    font-size: 42px;
+    width: 50vw;
+    margin-top: -15%;
+    font-weight: 900;
+    color: #00ffff;
+    letter-spacing: 4px;
+    text-align: center;
+    text-shadow:
+      0 0 5px #00ffff,
+      0 0 10px #00ffff,
+      0 0 20px #00ffff,
+      0 0 40px #00ffff;
+    animation: glowPulse 1.5s infinite alternate;
+  ">
+    ${text}
+  </div>
+
+  <style>
+    @keyframes glowPulse {
+      from {
+        transform: scale(1);
+        text-shadow:
+          0 0 5px #00ffff,
+          0 0 10px #00ffff,
+          0 0 20px #00ffff;
+      }
+      to {
+        transform: scale(1.05);
+        text-shadow:
+          0 0 10px #00ffff,
+          0 0 20px #00ffff,
+          0 0 40px #00ffff,
+          0 0 80px #00ffff;
+      }
+    }
+  </style>
+`;
+    if (callback) loader.addEventListener("click", callback);
+    document.body.appendChild(loader);
+  },
+  destroy: function() {
+    if (byId("loader")) document.body.removeChild(byId("loader"));
+  }
+};
+var mb = {
+  root: () => byId("msgBox"),
+  pContent: () => byId("not-content"),
+  copy: function() {
+    navigator.clipboard.writeText(mb.root().children[0].innerText);
+  },
+  c: 0,
+  ic: 0,
+  t: {},
+  setContent: function(content, t2) {
+    var iMsg = document.createElement("div");
+    iMsg.textContent = String(content);
+    iMsg.id = `msgbox-loc-${mb.c}`;
+    mb.root().appendChild(iMsg);
+    iMsg.classList.add("animate1");
+    if (t2 == "ok") {
+      iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin:2px";
+    } else if (t2 == "spacial-case-mob") {
+      iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin-left:-2px";
+    } else {
+      iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin:2px";
+    }
+  },
+  kill: function() {
+    mb.root().remove();
+  },
+  show: function(content, t2, delay2 = 1e3) {
+    mb.setContent(content, t2);
+    mb.root().style.display = "block";
+    var loc2 = mb.c;
+    setTimeout(() => {
+      byId(`msgbox-loc-${loc2}`).classList.remove("fadeInDown");
+      byId(`msgbox-loc-${loc2}`).classList.add("fadeOut");
+      setTimeout(function() {
+        byId(`msgbox-loc-${loc2}`).style.display = "none";
+        byId(`msgbox-loc-${loc2}`).classList.remove("fadeOut");
+        byId(`msgbox-loc-${loc2}`).remove();
+        mb.ic++;
+        if (mb.c == mb.ic) {
+          mb.root().style.display = "none";
+        }
+      }, delay2);
+    }, 3 * delay2);
+    mb.c++;
+  },
+  error: function(content) {
+    if (mb.root() == null) return;
+    mb.root().classList.remove("success");
+    mb.root().classList.add("error");
+    mb.root().classList.add("fadeInDown");
+    mb.show(content, "err");
+  },
+  success: function(content) {
+    if (mb.root() == null) return;
+    mb.root().classList.remove("error");
+    mb.root().classList.add("success");
+    mb.root().classList.add("fadeInDown");
+    mb.show(content, "ok");
+  }
+};
+var jsonHeaders = new Headers({
+  "Content-Type": "application/json",
+  "Accept": "application/json"
 });
+var htmlHeader = new Headers({
+  "Content-Type": "text/html",
+  "Accept": "text/plain"
+});
+var FullScreenManagerElement = class {
+  constructor(targetElement = document.documentElement) {
+    this.target = targetElement;
+  }
+  isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+  }
+  request() {
+    const el2 = this.target;
+    return el2.requestFullscreen?.() || el2.webkitRequestFullscreen?.() || el2.mozRequestFullScreen?.() || el2.msRequestFullscreen?.();
+  }
+  exit() {
+    return document.exitFullscreen?.() || document.webkitExitFullscreen?.() || document.mozCancelFullScreen?.() || document.msExitFullscreen?.();
+  }
+  toggle() {
+    if (this.isFullscreen()) return this.exit();
+    return this.request();
+  }
+  onChange(callback) {
+    [
+      "fullscreenchange",
+      "webkitfullscreenchange",
+      "mozfullscreenchange",
+      "MSFullscreenChange"
+    ].forEach(
+      (evt) => document.addEventListener(evt, () => {
+        callback(this.isFullscreen(), this.target);
+      })
+    );
+  }
+};
+var FullscreenManager = class {
+  constructor() {
+    this.target = document.documentElement;
+  }
+  isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+  }
+  request() {
+    const el2 = this.target;
+    return el2.requestFullscreen?.() || el2.webkitRequestFullscreen?.() || el2.mozRequestFullScreen?.() || el2.msRequestFullscreen?.();
+  }
+  exit() {
+    return document.exitFullscreen?.() || document.webkitExitFullscreen?.() || document.mozCancelFullScreen?.() || document.msExitFullscreen?.();
+  }
+  toggle() {
+    return this.isFullscreen() ? this.exit() : this.request();
+  }
+  onChange(callback) {
+    [
+      "fullscreenchange",
+      "webkitfullscreenchange",
+      "mozfullscreenchange",
+      "MSFullscreenChange"
+    ].forEach(
+      (evt) => document.addEventListener(evt, () => {
+        callback(this.isFullscreen());
+      })
+    );
+  }
+};
+
+// src/me-config.js
+window.urlQ = urlQuery;
+var gpuSettings = {
+  features: {
+    "shader-f16": true,
+    "float32-filterable": true,
+    "float32-blendable": false,
+    "texture-compression-astc": false,
+    "texture-compression-etc2": false,
+    "bgra8unorm-storage": false,
+    "subgroups": true,
+    "clip-distances": false,
+    "dual-source-blending": false
+  }
+};
+var GPU_FEATURES = {
+  // Automatically enabled by engine
+  GROUP_1: [
+    "indirect-first-instance",
+    "depth32float-stencil8"
+  ],
+  // User can enable these
+  GROUP_2: [
+    "texture-compression-bc",
+    "shader-f16",
+    "float32-filterable",
+    "float32-blendable",
+    "texture-compression-astc",
+    "texture-compression-etc2",
+    "bgra8unorm-storage",
+    "subgroups",
+    "clip-distances",
+    "dual-source-blending"
+  ],
+  // Experimental / future
+  GROUP_3: [
+    "pipeline-statistics-query",
+    "depth-clamping",
+    "multi-planar-formats",
+    "timestamp-query"
+  ]
+};
+var MEConfig = {
+  fsManager: new FullScreenManagerElement(),
+  SHADOW_RES: isMobile() == true ? 256 : 512,
+  MAX_BONES: isMobile() == true ? 70 : 100,
+  MAX_SPOTLIGHTS: isMobile() == true ? 4 : 10,
+  GPUCullingRad: 200,
+  PHYSICS_GROUND_Y: -1,
+  PHYSICS_GROUND_BYX: 100,
+  PHYSICS_GROUND_BYZ: 100,
+  GRAVITY_Y_AXIS: -10,
+  MOUSE_SENS: 0.01,
+  TOUCH_SENS: 0.03,
+  CAM_SPEED: isMobile() == true ? 0.1 : 0.2,
+  LOAD_AFTER_CLICK_MOBILE: false,
+  FORCE_FULL_SCREEN: false,
+  SINGLE_CAMERA: true,
+  CACHE: true,
+  logLoopError: true,
+  construct: function(options2 = {}) {
+    if (urlQ["GRAVITY_Y_AXIS"]) {
+      this.GRAVITY_Y_AXIS = parseInt(urlQ["GRAVITY_Y_AXIS"]);
+    }
+    if (urlQ["PHYSICS_GROUND_BYX"]) {
+      this.PHYSICS_GROUND_BYX = parseInt(urlQ["PHYSICS_GROUND_BYX"]);
+    }
+    if (urlQ["PHYSICS_GROUND_BYZ"]) {
+      this.PHYSICS_GROUND_BYZ = parseInt(urlQ["PHYSICS_GROUND_BYZ"]);
+    }
+    if (urlQ["SHADOW_RES"]) {
+      this.SHADOW_RES = parseInt(urlQ["SHADOW_RES"]);
+    }
+    if (urlQ["MAX_SPOTLIGHTS"]) {
+      this.MAX_SPOTLIGHTS = parseInt(urlQ["MAX_SPOTLIGHTS"]);
+    }
+    if (options2.MAX_SPOTLIGHTS) {
+      this.MAX_SPOTLIGHTS = options2.MAX_SPOTLIGHTS;
+    }
+    if (urlQ["MAX_BONES"]) {
+      this.MAX_BONES = parseInt(urlQ["MAX_BONES"]);
+    }
+    if (options2.MAX_BONES) {
+      this.MAX_BONES = options2.MAX_BONES;
+    }
+    if (urlQ["GPUCullingRad"]) {
+      this.GPUCullingRad = parseInt(urlQ["GPUCullingRad"]);
+    }
+    if (options2.GPUCullingRad) {
+      this.GPUCullingRad = options2.GPUCullingRad;
+    }
+    if (urlQ["TOUCH_SENS"]) {
+      this.TOUCH_SENS = parseInt(urlQ["TOUCH_SENS"]);
+    }
+    if (options2.TOUCH_SENS) {
+      this.TOUCH_SENS = options2.TOUCH_SENS;
+    }
+    if (urlQ["MOUSE_SENS"]) {
+      this.MOUSE_SENS = parseInt(urlQ["MOUSE_SENS"]);
+    }
+    if (options2.MOUSE_SENS) {
+      this.MOUSE_SENS = options2.MOUSE_SENS;
+    }
+    if (urlQ["CAM_SPEED"]) {
+      this.CAM_SPEED = parseInt(urlQ["CAM_SPEED"]);
+    }
+    if (options2.CAM_SPEED) {
+      this.CAM_SPEED = options2.CAM_SPEED;
+    }
+    if (urlQ["LOAD_AFTER_CLICK_MOBILE"]) {
+      this.LOAD_AFTER_CLICK_MOBILE = urlQ["LOAD_AFTER_CLICK_MOBILE"];
+    }
+    if (options2.LOAD_AFTER_CLICK_MOBILE) {
+      this.LOAD_AFTER_CLICK_MOBILE = options2.LOAD_AFTER_CLICK_MOBILE;
+    }
+    if (typeof options2.CACHE === "boolean") {
+      this.CACHE = options2.CACHE;
+    }
+    if (urlQ["fs"]) {
+      this.FORCE_FULL_SCREEN = Boolean(urlQ["fs"]);
+      console.log(`%cForce fullScreen : ${this.FORCE_FULL_SCREEN}`, LOG_FUNNY_ARCADE);
+      this.fsManager.request();
+      this._fs = () => {
+        this.fsManager.request();
+        setTimeout(() => {
+          dispatchEvent(new CustomEvent("run_mobile_fs", {}));
+        }, 36);
+        window.removeEventListener("click", this._fs);
+      };
+      window.addEventListener("click", this._fs);
+    }
+    if (urlQ["PHYSICS_GROUND_Y"] != null) {
+      this.PHYSICS_GROUND_Y = parseFloat(urlQ["PHYSICS_GROUND_Y"]);
+    }
+  },
+  checkOffScreen: function() {
+    if ("OffscreenCanvas" in window) {
+      console.log(`$cOffscreenCanvas is supported`, LOG_FUNNY_ARCADE);
+      return true;
+    } else {
+      console.log(`%cOffscreenCanvas is NOT supported.`, LOG_FUNNY_ARCADE);
+      return false;
+    }
+  }
+};
 
 // src/engine/cameras.js
 var WASDCamera = class _WASDCamera {
@@ -2404,6 +2960,10 @@ var WASDCamera = class _WASDCamera {
   rotationSpeed = 1;
   _dirtyAngle = true;
   usePointerEvents = false;
+  // {x, y, z}, e.g. mesh.position
+  followMe = null;
+  followOffset = new Float32Array([0, 6, 14]);
+  followSmooth = 0.1;
   static HALF_PI = Math.PI * 0.5;
   constructor(options2 = {}) {
     if (options2.position) {
@@ -2416,6 +2976,70 @@ var WASDCamera = class _WASDCamera {
     this.canvas = options2.canvas;
     this.aspect = options2.canvas ? options2.canvas.width / options2.canvas.height : 1;
     this.setProjection(2 * Math.PI / 5, this.aspect, 1, 1e3);
+    this.keyUp = (e) => {
+      let bit = 0;
+      switch (e.code) {
+        case "ArrowUp":
+        case "KeyW":
+          bit = 1;
+          break;
+        case "ArrowDown":
+        case "KeyS":
+          bit = 2;
+          break;
+        case "ArrowLeft":
+        case "KeyA":
+          bit = 4;
+          break;
+        case "ArrowRight":
+        case "KeyD":
+          bit = 8;
+          break;
+        case "KeyV":
+          bit = 16;
+          break;
+        case "KeyC":
+          bit = 32;
+          break;
+        default:
+          return;
+      }
+      this._digital &= ~bit;
+    };
+    this.keyDown = (e) => {
+      if (e.repeat) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      let bit = 0;
+      switch (e.code) {
+        case "ArrowUp":
+        case "KeyW":
+          bit = 1;
+          break;
+        case "ArrowDown":
+        case "KeyS":
+          bit = 2;
+          break;
+        case "ArrowLeft":
+        case "KeyA":
+          bit = 4;
+          break;
+        case "ArrowRight":
+        case "KeyD":
+          bit = 8;
+          break;
+        case "KeyV":
+          bit = 16;
+          break;
+        case "KeyC":
+          bit = 32;
+          break;
+        default:
+          return;
+      }
+      this._digital |= bit;
+    };
     if (options2.noEvents) {
       this.noEvent = true;
     } else {
@@ -2548,69 +3172,10 @@ var WASDCamera = class _WASDCamera {
     if (this.noEvent !== true) {
       window.addEventListener(
         "keydown",
-        (e) => {
-          if (e.repeat) return;
-          let bit = 0;
-          switch (e.code) {
-            case "ArrowUp":
-            case "KeyW":
-              bit = 1;
-              break;
-            case "ArrowDown":
-            case "KeyS":
-              bit = 2;
-              break;
-            case "ArrowLeft":
-            case "KeyA":
-              bit = 4;
-              break;
-            case "ArrowRight":
-            case "KeyD":
-              bit = 8;
-              break;
-            case "KeyV":
-              bit = 16;
-              break;
-            case "KeyC":
-              bit = 32;
-              break;
-            default:
-              return;
-          }
-          this._digital |= bit;
-        },
+        this.keyDown,
         { passive: true }
       );
-      window.addEventListener("keyup", (e) => {
-        let bit = 0;
-        switch (e.code) {
-          case "ArrowUp":
-          case "KeyW":
-            bit = 1;
-            break;
-          case "ArrowDown":
-          case "KeyS":
-            bit = 2;
-            break;
-          case "ArrowLeft":
-          case "KeyA":
-            bit = 4;
-            break;
-          case "ArrowRight":
-          case "KeyD":
-            bit = 8;
-            break;
-          case "KeyV":
-            bit = 16;
-            break;
-          case "KeyC":
-            bit = 32;
-            break;
-          default:
-            return;
-        }
-        this._digital &= ~bit;
-      }, { passive: true });
+      window.addEventListener("keyup", this.keyUp, { passive: true });
     }
   }
   // CLASSIC MOUSE EVENTS
@@ -2693,6 +3258,7 @@ var WASDCamera = class _WASDCamera {
   }
   // WASD MOVEMENT
   _applyDigitalMovement() {
+    if (this.followMe) return;
     const d = this._digital;
     if (d === 0) return;
     const right2 = this.right;
@@ -2769,6 +3335,29 @@ var WASDCamera = class _WASDCamera {
     this.yaw = y2;
     this._dirtyAngle = true;
   };
+  // FOLLOW (call updateFollow() from an autoUpdate item)
+  setFollow = (target, offset, smooth) => {
+    this.followMe = target;
+    if (offset) this.followOffset.set(offset);
+    if (smooth !== void 0) this.followSmooth = smooth;
+    this._dirtyAngle = true;
+  };
+  clearFollow = () => {
+    this.followMe = null;
+  };
+  updateFollow() {
+    const t2 = this.followMe;
+    if (!t2) return;
+    const p = this.position, o2 = this.followOffset, k = this.followSmooth;
+    const dx = t2.x + o2[0] - p[0];
+    const dy = t2.y + o2[1] - p[1];
+    const dz = t2.z + o2[2] - p[2];
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 5e-4) return;
+    p[0] += dx * k;
+    p[1] += dy * k;
+    p[2] += dz * k;
+    this._dirtyAngle = true;
+  }
   // LOOK CONTROL
   setLookEnabled = (enabled) => {
     this._lookDisabled = !enabled;
@@ -3035,10 +3624,6 @@ var RPGCamera = class _RPGCamera {
       this.followMeOffset = this.scrollY;
       this.position[0] = this.followMe.x;
       this.position[2] = this.followMe.z + this.followMeOffset;
-      app.lightContainer[0].setPosX(this.followMe.x);
-      app.lightContainer[0].setPosZ(this.followMe.z);
-      app.lightContainer[0].setTargetX(this.followMe.x);
-      app.lightContainer[0].setTargetZ(this.followMe.z);
       this.mousRollInAction = false;
       this._dirty = true;
     }
@@ -3104,6 +3689,7 @@ var FirstPersonCamera = class _FirstPersonCamera {
   _lookDisabled = false;
   _jumpVelocity = 0;
   _jumpVelocityAMP = 1;
+  jumpForce = 0.14;
   _isGrounded = false;
   usePointerEvents = false;
   MOUSE_SENS = MEConfig.MOUSE_SENS;
@@ -3357,9 +3943,8 @@ var FirstPersonCamera = class _FirstPersonCamera {
   _handleKeyDown(e) {
     if (e.code === "Space") {
       if (window.app?.collisionSystem?._onGround) {
-        window.app.collisionSystem._gravityAcc = 0.22;
+        window.app.collisionSystem._gravityAcc = this.jumpForce ?? 0.14;
         window.app.collisionSystem._onGround = false;
-        this._jumpVelocity = 1;
         this._dirtyAngle = true;
       }
     }
@@ -3380,7 +3965,7 @@ var FirstPersonCamera = class _FirstPersonCamera {
   setDigital(e, value) {
     if (e.code === "Space") {
       if (value === true && window.app?.collisionSystem?._onGround) {
-        window.app.collisionSystem._gravityAcc = 0.22;
+        window.app.collisionSystem._gravityAcc = this.jumpForce ?? 0.14;
         window.app.collisionSystem._onGround = false;
         this._dirtyAngle = true;
       }
@@ -4048,7 +4633,9 @@ var MobileDOM = {
       width: `${size2 * 3 + 8}px`,
       userSelect: "none",
       zIndex: "9999",
-      display: "grid",
+      display: "none",
+      visibility: "hidden",
+      pointerEvents: "none",
       gridTemplateColumns: `repeat(3, ${size2}px)`,
       gridTemplateRows: `repeat(2, ${size2}px)`,
       gap: "4px",
@@ -4394,13 +4981,7 @@ var Position = class {
         if (this.netObject != null) {
           if (this.netTolerance__ > this.netTolerance) {
             if (this.teams.length == 0) {
-              console.log("[POSITION NET SEND]", {
-                object: this.netObject,
-                position: { x: this.x, y: this.y, z: this.z },
-                net: app.net,
-                peers: app.net?.channels?.size
-              });
-              app.net.send({
+              app?.net?.send?.({
                 toRemote: this.toRemote,
                 // default null
                 remoteName: this.remoteName,
@@ -4410,7 +4991,7 @@ var Position = class {
               });
             } else {
               if (this.teams.length > 0) {
-                if (this.teams[0].length > 0) app.net.send({
+                if (this.teams[0].length > 0) app?.net?.send?.({
                   toRemote: this.teams[0],
                   // default null remote conns
                   sceneName: this.netObject,
@@ -4419,7 +5000,7 @@ var Position = class {
                 });
               }
               if (this.teams.length > 0) {
-                if (this.teams[1].length > 0) app.net.send({
+                if (this.teams[1].length > 0) app?.net?.send?.({
                   toRemote: this.teams[1],
                   // default null remote conns
                   remoteName: this.remoteName,
@@ -4445,7 +5026,7 @@ var Position = class {
         if (this.netObject != null) {
           if (this.netTolerance__ > this.netTolerance) {
             if (this.teams.length == 0) {
-              app.net.send({
+              app?.net?.send?.({
                 toRemote: this.toRemote,
                 // default null
                 remoteName: this.remoteName,
@@ -4454,12 +5035,12 @@ var Position = class {
                 netPos: { x: this.x, y: this.y, z: this.z }
               });
             } else {
-              if (this.teams[0].length > 0) app.net.send({
+              if (this.teams[0].length > 0) app?.net?.send?.({
                 toRemote: this.teams[0],
                 sceneName: this.netObject,
                 netPos: { x: this.x, y: this.y, z: this.z }
               });
-              if (this.teams[1].length > 0) app.net.send({
+              if (this.teams[1].length > 0) app?.net?.send?.({
                 // team: this.teams[1],
                 toRemote: this.teams[1],
                 // default null remote conns
@@ -4505,13 +5086,14 @@ var Position = class {
   get Z() {
     return parseFloat(this.z);
   }
-  setPosition(newx, newy, newz) {
+  setPosition(newx, newy, newz, EMIT = false) {
     this.x = newx;
     this.y = newy;
     this.z = newz;
     this.targetX = newx;
     this.targetY = newy;
     this.targetZ = newz;
+    if (EMIT === true) this.inMove = true;
   }
 };
 var Rotation = class {
@@ -4580,9 +5162,29 @@ var Rotation = class {
   getRotX = () => {
     if (this.rotationSpeed.x === 0) {
       if (this.netx !== this.x && this.emitX) {
-        app.net.send({ remoteName: this.remoteName, sceneName: this.emitX, netRotX: this.x });
+        if (this.teams.length == 0) {
+          app.net.send({
+            toRemote: this.toRemote,
+            remoteName: this.remoteName,
+            sceneName: this.emitX,
+            netRotX: this.x
+          });
+          this.netx = this.x;
+        } else {
+          if (this.teams[0].length > 0) app.net.send({
+            toRemote: this.teams[0],
+            sceneName: this.emitX,
+            netRotX: this.x
+          });
+          if (this.teams[1].length > 0) app.net.send({
+            toRemote: this.teams[1],
+            remoteName: this.remoteName,
+            sceneName: this.emitX,
+            netRotX: this.x
+          });
+          this.netx = this.x;
+        }
       }
-      this.netx = this.x;
       if (this._lastX !== this.x) {
         this._cachedRadX = degToRad(this.x);
         this._lastX = this.x;
@@ -4639,12 +5241,28 @@ var Rotation = class {
   getRotZ = () => {
     if (this.rotationSpeed.z === 0) {
       if (this.netz !== this.z && this.emitZ) {
-        app.net.send({
-          remoteName: this.remoteName,
-          sceneName: this.emitZ,
-          netRotZ: this.z
-        });
-        this.netz = this.z;
+        if (this.teams.length == 0) {
+          app.net.send({
+            toRemote: this.toRemote,
+            remoteName: this.remoteName,
+            sceneName: this.emitZ,
+            netRotZ: this.z
+          });
+          this.netz = this.z;
+        } else {
+          if (this.teams[0].length > 0) app.net.send({
+            toRemote: this.teams[0],
+            sceneName: this.emitZ,
+            netRotZ: this.z
+          });
+          if (this.teams[1].length > 0) app.net.send({
+            toRemote: this.teams[1],
+            remoteName: this.remoteName,
+            sceneName: this.emitZ,
+            netRotZ: this.z
+          });
+          this.netz = this.z;
+        }
       }
       if (this._lastZ !== this.z) {
         this._cachedRotZ = degToRad(this.z);
@@ -4757,6 +5375,7 @@ const ANIM_NOISE: u32 = 16u;
 const ANIM_OCEAN: u32 = 32u;
 
 const ANIM_CLOTH: u32 = 128u;
+const ANIM_SOFT_BODY: u32 = 256u;
 
 fn applyWave(pos: vec3f) -> vec3f {
   let wave = sin(pos.x * vertexAnim.waveFrequency + vertexAnim.time * vertexAnim.waveSpeed) * 
@@ -4872,7 +5491,7 @@ fn main(
   let flags = u32(vertexAnim.flags);
 
   // If cloth simulation is active via flags, read position directly from the cloth storage buffer!
-  if ((flags & ANIM_CLOTH) != 0u) {
+  if ((flags & (ANIM_CLOTH | ANIM_SOFT_BODY)) != 0u) {
     basePosition = clothBuffer[vertexIndex].xyz;
   }
 
@@ -4880,13 +5499,18 @@ fn main(
   var finalPos  = skinned.position.xyz;
   var finalNorm = skinned.normal;
 
-  if ((flags & ~ANIM_CLOTH) != 0u && vertexAnim.globalIntensity > 0.0) {
+  if ((flags & ~(ANIM_CLOTH | ANIM_SOFT_BODY)) != 0u && vertexAnim.globalIntensity > 0.0) {
     let animated = applyVertexAnimation(finalPos, finalNorm);
     finalPos  = animated.position.xyz;
     finalNorm = animated.normal;
   }
 
-  let worldPos = model.modelMatrix * vec4f(finalPos, 1.0);
+  // SoftBody positions are already in world space from the physics worker.
+  let worldPos = select(
+    model.modelMatrix * vec4f(finalPos, 1.0),
+    vec4f(finalPos, 1.0),
+    (flags & ANIM_SOFT_BODY) != 0u
+  );
   let normalMatrix = mat3x3f(
     model.modelMatrix[0].xyz,
     model.modelMatrix[1].xyz,
@@ -4899,7 +5523,11 @@ fn main(
 
   // test
   // output.fragNorm = vec3f(0.0, 1.0, 0.0);
-  output.fragNorm  = normalize(normalMatrix * finalNorm);
+  output.fragNorm  = normalize(select(
+    normalMatrix * finalNorm,
+    finalNorm,
+    (flags & ANIM_SOFT_BODY) != 0u
+  ));
   
   output.uv        = uv * uvScale;
   return output;
@@ -5136,7 +5764,7 @@ fn main(input: FragmentInput) -> FragOut {
   // like fog interest
   // var ambientTerm = material.ambientColor + scene.globalAmbient;
   // var finalColor = ambientTerm + texColor.rgb * lightContribution;
-  var finalColor = texColor.rgb * ( material.ambientColor + scene.globalAmbient + lightContribution);
+  var finalColor = materialData.baseColor * ( material.ambientColor + scene.globalAmbient + lightContribution);
   let alpha = texColor.a * material.baseColorFactor.a;
   // let alpha = material.baseColorFactor.a;
   // return vec4f(finalColor, alpha);
@@ -5146,6 +5774,25 @@ fn main(input: FragmentInput) -> FragOut {
       vec4f(input.fragPos, 1.0)
   );
 }`;
+var fragmentWGSLWithVertexColors = () => {
+  let source = fragmentWGSL();
+  source = source.replace(
+    /(@location\(3\)\s+uv\s*:\s*vec2f,\s*)};/,
+    "$1  @location(4) vertexColor: vec4f,\n};"
+  );
+  if (!source.includes("@location(4) vertexColor: vec4f")) {
+    throw new Error("Unable to add vertexColor to FragmentInput");
+  }
+  source = source.replace(
+    "  var finalColor = materialData.baseColor * ( material.ambientColor + scene.globalAmbient + lightContribution);",
+    "  var finalColor = materialData.baseColor * input.vertexColor.rgb * (material.ambientColor + scene.globalAmbient + lightContribution);"
+  );
+  source = source.replace(
+    "  let alpha = texColor.a * material.baseColorFactor.a;",
+    "  let alpha = texColor.a * input.vertexColor.a * material.baseColorFactor.a;"
+  );
+  return source;
+};
 
 // src/shaders/fragment.wgsl.metal.js
 var fragmentWGSLMetal = () => `override shadowDepthTextureSize: f32 = ${MEConfig.SHADOW_RES};
@@ -5564,7 +6211,7 @@ fn main(input: FragmentInput) -> FragOut {
     }
 
     let texColor = textureSample(meshTexture, meshSampler, input.uv);
-    let finalColor = texColor.rgb * (scene.globalAmbient + lightContribution);
+    let finalColor = materialData.baseColor * (scene.globalAmbient + lightContribution);
     // return vec4f(finalColor, 1.0);
 
     return FragOut(
@@ -6670,7 +7317,7 @@ fn main(input: FragmentInput) -> FragOut {
   let envColor = sampleMirrorEnv(R, input.fragPos, N, V, materialData.roughness) * mirrorParams.mirrorTint;
   let envFresn = fresnelSchlick(max(dot(N, V), 0.0), mix(vec3f(0.04), vec3f(1.0), vec3f(materialData.metallic)));
   let texColor = textureSample(meshTexture, meshSampler, input.uv);
-  var finalColor = texColor.rgb * ( material.ambientColor + scene.globalAmbient + lightContribution);
+  var finalColor = materialData.baseColor * ( material.ambientColor + scene.globalAmbient + lightContribution);
   finalColor = mix(
       envColor,
       finalColor,
@@ -8633,6 +9280,7 @@ var Materials = class {
       { bytesPerRow: 4 },
       [1, 1, 1]
     );
+    this.defaultBaseTexture = mrDummyTex;
     this.metallicRoughnessTextureView = mrDummyTex.createView();
     this.metallicRoughnessSampler = this.device.createSampler({
       magFilter: "linear",
@@ -8643,12 +9291,15 @@ var Materials = class {
       size: materialPBRSize,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
-    const baseColorFactor = [1, 1, 1, 1];
-    const metallicFactor = 0.5;
-    const roughnessFactor = 0.5;
+    const baseColorFactor = Array.isArray(material?.baseColorFactor) ? material.baseColorFactor.slice(0, 4) : [1, 1, 1, 1];
+    const metallicValue = Number(material?.metallicFactor ?? material?.metalness);
+    const roughnessValue = Number(material?.roughnessFactor ?? material?.roughness);
+    const metallicFactor = Number.isFinite(metallicValue) ? metallicValue : 0.5;
+    const roughnessFactor = Number.isFinite(roughnessValue) ? roughnessValue : 0.5;
     const effectMix = 0;
     const lightingEnabled = 1;
-    const ambientColor = [0.5, 0.5, 0.5];
+    const ambientSource = material?.ambientColor;
+    const ambientColor = Array.isArray(ambientSource) ? ambientSource.slice(0, 3) : ambientSource && typeof ambientSource === "object" ? [Number(ambientSource.r ?? 0.5), Number(ambientSource.g ?? 0.5), Number(ambientSource.b ?? 0.5)] : [0.5, 0.5, 0.5];
     const materialArray = new Float32Array([
       ...baseColorFactor,
       metallicFactor,
@@ -8660,35 +9311,23 @@ var Materials = class {
     ]);
     this.device.queue.writeBuffer(this.materialPBRBuffer, 0, materialArray.buffer);
     this._materialParams = { baseColorFactor, metallicFactor, roughnessFactor, effectMix, lightingEnabled, ambientColor };
-    if (this.material.type == "normalmap") {
-      const normalTexInfo = this.glb.glbJsonData.materials[0].normalTexture;
-      if (normalTexInfo) {
-        const tex = this.glb.glbJsonData.glbTextures[normalTexInfo.index];
-        this.normalTextureView = tex.createView();
-        this.normalSampler = this.device.createSampler({
-          magFilter: "linear",
-          minFilter: "linear"
-        });
-      }
-    } else {
-      this.normalDummyTex = device2.createTexture({
-        size: [1, 1, 1],
-        format: "rgba8unorm",
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
-      });
-      const neutralNormal = new Uint8Array([128, 128, 255, 255]);
-      this.device.queue.writeTexture(
-        { texture: this.normalDummyTex },
-        neutralNormal,
-        { bytesPerRow: 4 },
-        [1, 1, 1]
-      );
-      this.normalTextureView = this.normalDummyTex.createView();
-      this.normalSampler = this.device.createSampler({
-        magFilter: "linear",
-        minFilter: "linear"
-      });
-    }
+    this.normalDummyTex = device2.createTexture({
+      size: [1, 1, 1],
+      format: "rgba8unorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+    });
+    const neutralNormal = new Uint8Array([128, 128, 255, 255]);
+    this.device.queue.writeTexture(
+      { texture: this.normalDummyTex },
+      neutralNormal,
+      { bytesPerRow: 4 },
+      [1, 1, 1]
+    );
+    this.normalTextureView = this.normalDummyTex.createView();
+    this.normalSampler = this.device.createSampler({
+      magFilter: "linear",
+      minFilter: "linear"
+    });
     this.materialVideoBGL = this.device.createBindGroupLayout({
       label: "MaterialVideoBGL[mesh]",
       entries: [
@@ -8794,7 +9433,7 @@ var Materials = class {
     }
     this.isVideo = false;
     if (sampler) this.imageSampler = sampler;
-    this.createBindGroupForRender();
+    this.createBindGroupForRender(this.material?.matKey ?? this.material?.pipelineKey, true);
   }
   changeMaterial(newType = "graph", graphShader) {
     this.material.fromGraph = graphShader;
@@ -8977,9 +9616,9 @@ var Materials = class {
     }
   }
   setupMaterialPBR(baseColorFactor, metallicFactor, roughnessFactor, effectMix = 0, lightingEnabled = 1, ambientColor = [1, 1, 1]) {
-    if (!metallicFactor) metallicFactor = 0.5;
+    if (metallicFactor === void 0 || metallicFactor === null) metallicFactor = 0.5;
     if (!baseColorFactor) baseColorFactor = [0.5, 0.5, 0.5, 1];
-    if (!roughnessFactor) roughnessFactor = 0.5;
+    if (roughnessFactor === void 0 || roughnessFactor === null) roughnessFactor = 0.5;
     const materialArray = new Float32Array([
       ...baseColorFactor,
       // 4 floats
@@ -9039,13 +9678,11 @@ var Materials = class {
     this.device.queue.writeBuffer(this.postFXModeBuffer, 0, arrayBuffer);
   }
   async loadTex0(texturesPaths) {
-    return new Promise(async (resolve) => {
-      const path2 = texturesPaths[0];
-      const { texture, sampler } = await this.textureCache.get(path2, this.getFormat(), false, MEConfig.gpuCapabilities.isEnabled("texture-compression-bc"));
-      this.texture0 = texture;
-      this.sampler = sampler;
-      resolve(this);
-    });
+    const path2 = texturesPaths[0];
+    const { texture, sampler } = await this.textureCache.get(path2, this.getFormat(), false, MEConfig.gpuCapabilities.isEnabled("texture-compression-bc"));
+    this.texture0 = texture;
+    this.sampler = sampler;
+    return this;
   }
   async loadEnvMap(texturesPaths, isEnvMap = false) {
     const path2 = texturesPaths[1] || texturesPaths[0];
@@ -9255,15 +9892,37 @@ var Materials = class {
     const texIndex = texInfo.index;
     return this.glb.glbTextures[texIndex].createView();
   }
-  createBindGroupForRender(key) {
-    let textureResource = this.texture0.createView();
+  createBindGroupForRender(key, forceNew = false) {
+    const baseTexture = this.texture0 || this.defaultBaseTexture;
+    let textureResource = baseTexture.createView();
+    let metallicRoughnessTextureView = this.metallicRoughnessTextureView;
+    let normalTextureView = this.normalTextureView;
+    let imageSampler = this.imageSampler;
+    let metallicRoughnessSampler = this.metallicRoughnessSampler;
+    let normalSampler = this.normalSampler;
+    const glbMaterial = this.skinnedNode?.mesh?.primitives?.[this.primitiveIndex]?.material;
     if (this.material.useTextureFromGlb === true) {
-      const material = this.skinnedNode.mesh.primitives[0].material;
-      textureResource = material.baseColorTexture.imageView;
+      if (glbMaterial) {
+        textureResource = glbMaterial.baseColorTexture?.imageView ?? this.defaultBaseTexture.createView();
+        metallicRoughnessTextureView = glbMaterial.metallicRoughnessTexture?.linearImageView ?? this.metallicRoughnessTextureView;
+        normalTextureView = glbMaterial.normalTexture?.linearImageView ?? this.normalTextureView;
+        imageSampler = glbMaterial.baseColorTexture?.sampler ?? imageSampler;
+        metallicRoughnessSampler = glbMaterial.metallicRoughnessTexture?.sampler ?? metallicRoughnessSampler;
+        normalSampler = glbMaterial.normalTexture?.sampler ?? normalSampler;
+        const params = this._materialParams;
+        this.setupMaterialPBR(
+          glbMaterial.baseColorFactor,
+          glbMaterial.metallicFactor,
+          glbMaterial.roughnessFactor,
+          params.effectMix,
+          params.lightingEnabled,
+          params.ambientColor
+        );
+      }
     }
     if (this.isVideo == true) return;
     key = JSON.stringify(key);
-    if (typeof this.material.share !== "undefined" && this.material.share == true) {
+    if (this.material.useTextureFromGlb !== true && !forceNew && typeof this.material.share !== "undefined" && this.material.share == true) {
       if (!this.materialBindGroupCache._cache.has(key)) {
         this.materialBindGroupCache._cache.set(
           key,
@@ -9272,12 +9931,12 @@ var Materials = class {
             layout: this.materialBGL,
             entries: [
               { binding: 0, resource: textureResource },
-              { binding: 1, resource: this.imageSampler },
-              { binding: 2, resource: this.metallicRoughnessTextureView },
-              { binding: 3, resource: this.metallicRoughnessSampler },
+              { binding: 1, resource: imageSampler },
+              { binding: 2, resource: metallicRoughnessTextureView },
+              { binding: 3, resource: metallicRoughnessSampler },
               { binding: 4, resource: { buffer: this.materialPBRBuffer } },
-              { binding: 5, resource: this.normalTextureView },
-              { binding: 6, resource: this.normalSampler }
+              { binding: 5, resource: normalTextureView },
+              { binding: 6, resource: normalSampler }
             ]
           })
         );
@@ -9291,12 +9950,12 @@ var Materials = class {
         layout: this.materialBGL,
         entries: [
           { binding: 0, resource: textureResource },
-          { binding: 1, resource: this.imageSampler },
-          { binding: 2, resource: this.metallicRoughnessTextureView },
-          { binding: 3, resource: this.metallicRoughnessSampler },
+          { binding: 1, resource: imageSampler },
+          { binding: 2, resource: metallicRoughnessTextureView },
+          { binding: 3, resource: metallicRoughnessSampler },
           { binding: 4, resource: { buffer: this.materialPBRBuffer } },
-          { binding: 5, resource: this.normalTextureView },
-          { binding: 6, resource: this.normalSampler }
+          { binding: 5, resource: normalTextureView },
+          { binding: 6, resource: normalSampler }
         ]
       });
     }
@@ -11101,6 +11760,22 @@ fn fsMain(input : VSOut) -> FragOut {
 var GeometryFactory = class _GeometryFactory {
   static create(type2, size2 = 1, segments = 16, options2 = {}) {
     switch (type2) {
+      case "heightfield":
+        return _GeometryFactory.heightfield(options2.heightData, options2.columns, options2.rows, options2.elementSize || 1);
+      case "terrain":
+        return _GeometryFactory.createTerrain(options2.preset || "rollingHills", options2);
+      case "rollingHills":
+        return _GeometryFactory.createRollingHills(options2);
+      case "halfPipe":
+        return _GeometryFactory.createHalfPipe(options2);
+      case "bigHill":
+        return _GeometryFactory.createBigHill(options2);
+      case "valley":
+        return _GeometryFactory.createValley(options2);
+      case "ridge":
+        return _GeometryFactory.createRidge(options2);
+      case "crater":
+        return _GeometryFactory.createCrater(options2);
       case "quad":
         return _GeometryFactory.quad(size2);
       case "cube":
@@ -11159,6 +11834,152 @@ var GeometryFactory = class _GeometryFactory {
       default:
         throw new Error(`Unknown geometry: ${type2}`);
     }
+  }
+  static heightfield(heightData, columns, rows, elementSize = 1) {
+    if (!heightData || !Number.isInteger(columns) || !Number.isInteger(rows) || columns < 2 || rows < 2 || heightData.length !== columns * rows) {
+      throw new RangeError("heightfield requires heightData with columns * rows samples and dimensions >= 2");
+    }
+    const positions = new Float32Array(columns * rows * 3);
+    const uvs = new Float32Array(columns * rows * 2);
+    const vertexCount = columns * rows;
+    if (vertexCount > 65535) {
+      throw new RangeError("ProceduralMeshObj currently uses uint16 indices; heightfield must contain <= 65535 vertices");
+    }
+    const indices = new Uint16Array((columns - 1) * (rows - 1) * 6);
+    const halfX = (columns - 1) * elementSize * 0.5;
+    const halfZ = (rows - 1) * elementSize * 0.5;
+    for (let z = 0; z < rows; z++) {
+      for (let x2 = 0; x2 < columns; x2++) {
+        const i = z * columns + x2;
+        positions[i * 3] = x2 * elementSize - halfX;
+        positions[i * 3 + 1] = heightData[i];
+        positions[i * 3 + 2] = z * elementSize - halfZ;
+        uvs[i * 2] = x2 / (columns - 1);
+        uvs[i * 2 + 1] = z / (rows - 1);
+      }
+    }
+    let t2 = 0;
+    for (let z = 0; z < rows - 1; z++) {
+      for (let x2 = 0; x2 < columns - 1; x2++) {
+        const a = z * columns + x2, b = a + 1, c = a + columns, d = c + 1;
+        indices[t2++] = a;
+        indices[t2++] = c;
+        indices[t2++] = b;
+        indices[t2++] = b;
+        indices[t2++] = c;
+        indices[t2++] = d;
+      }
+    }
+    return { positions, uvs, indices };
+  }
+  /**
+   * Procedural heightmap presets.
+   * All presets return standard heightfield geometry: positions, uvs and indices.
+   * options: columns, rows, elementSize, baseHeight, heightScale, seed-independent shape controls.
+   */
+  static createTerrain(type2 = "rollingHills", options2 = {}) {
+    const columns = options2.columns || 65;
+    const rows = options2.rows || 65;
+    const elementSize = options2.elementSize ?? 2;
+    const baseHeight = options2.baseHeight ?? 2.5;
+    const heightScale = options2.heightScale ?? 1;
+    if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 2 || rows < 2) {
+      throw new RangeError("Terrain columns and rows must be integers >= 2");
+    }
+    if (columns * rows > 65535) {
+      throw new RangeError("Terrain must contain <= 65535 vertices for uint16 heightfield indices");
+    }
+    const heights = new Float32Array(columns * rows);
+    const maxX = (columns - 1) * 0.5;
+    const maxZ = (rows - 1) * 0.5;
+    const smooth = (a, b, x2) => {
+      const t2 = Math.max(0, Math.min(1, (x2 - a) / (b - a)));
+      return t2 * t2 * (3 - 2 * t2);
+    };
+    const gauss = (x2, z, cx, cz, sx, sz) => {
+      const dx = (x2 - cx) / sx, dz = (z - cz) / sz;
+      return Math.exp(-(dx * dx + dz * dz) * 0.5);
+    };
+    for (let z = 0; z < rows; z++) {
+      for (let x2 = 0; x2 < columns; x2++) {
+        const nx = (x2 - maxX) / maxX;
+        const nz = (z - maxZ) / maxZ;
+        const radial = Math.sqrt(nx * nx + nz * nz);
+        let h = 0;
+        switch (type2) {
+          case "rollingHills":
+          case "hills":
+            h = Math.sin(nx * 5.2) * Math.cos(nz * 4.4) * 1.15 + Math.sin((nx + nz) * 3.1) * 0.55 + Math.max(0, 1 - radial * radial) * 0.8;
+            break;
+          case "halfPipe": {
+            const edge = Math.abs(nx);
+            const bowl = Math.pow(Math.min(1, edge), 1.75);
+            const wall = smooth(options2.wallStart ?? 0.48, options2.wallEnd ?? 0.9, edge);
+            h = bowl * (options2.depth ?? 3.2) + wall * (options2.wallHeight ?? 1.4);
+            h += Math.sin(nz * 5 + nx * 2) * 0.08;
+            break;
+          }
+          case "bigHill":
+          case "mountain": {
+            const peak = gauss(nx, nz, options2.peakX ?? 0, options2.peakZ ?? 0, options2.width ?? 0.34, options2.depth ?? 0.34);
+            const shoulder = gauss(nx, nz, options2.peakX ?? 0, options2.peakZ ?? 0, 0.68, 0.62);
+            h = peak * (options2.height ?? 7.5) + shoulder * 1.25;
+            h += Math.sin(nx * 10 + nz * 4) * Math.cos(nz * 8) * peak * 0.35;
+            break;
+          }
+          case "valley": {
+            const valleyWidth = options2.valleyWidth ?? 0.24;
+            const ridgeL = gauss(nx, nz, -0.62, 0, 0.36, 0.95);
+            const ridgeR = gauss(nx, nz, 0.62, 0, 0.36, 0.95);
+            const valley = gauss(nx, nz, 0, 0, valleyWidth, 0.95);
+            h = (ridgeL + ridgeR) * (options2.ridgeHeight ?? 4.5) - valley * (options2.valleyDepth ?? 1.2);
+            h += Math.sin(nz * 6 + nx * 2) * 0.22;
+            break;
+          }
+          case "ridge": {
+            const ridgeLine = Math.sin(nz * (options2.winding ?? 2.4)) * 0.28;
+            const distance2 = Math.abs(nx - ridgeLine);
+            h = Math.exp(-distance2 * (options2.sharpness ?? 10)) * (options2.height ?? 5);
+            h += Math.sin(nz * 9) * Math.exp(-distance2 * 4) * 0.35;
+            break;
+          }
+          case "crater": {
+            const radius = options2.radius ?? 0.48;
+            const rim = Math.exp(-Math.pow((radial - radius) / (options2.rimWidth ?? 0.09), 2)) * (options2.rimHeight ?? 2.4);
+            const basin = -Math.exp(-Math.pow(radial / (radius * 0.72), 2)) * (options2.craterDepth ?? 2.2);
+            h = rim + basin + gauss(nx, nz, 0, 0, 0.95, 0.95) * 0.4;
+            break;
+          }
+          default:
+            throw new Error(`Unknown terrain preset: ${type2}`);
+        }
+        heights[z * columns + x2] = baseHeight + h * heightScale;
+      }
+    }
+    const geometry = _GeometryFactory.heightfield(heights, columns, rows, elementSize);
+    geometry.heightData = heights;
+    geometry.columns = columns;
+    geometry.rows = rows;
+    geometry.elementSize = elementSize;
+    return geometry;
+  }
+  static createRollingHills(options2 = {}) {
+    return _GeometryFactory.createTerrain("rollingHills", options2);
+  }
+  static createHalfPipe(options2 = {}) {
+    return _GeometryFactory.createTerrain("halfPipe", options2);
+  }
+  static createBigHill(options2 = {}) {
+    return _GeometryFactory.createTerrain("bigHill", options2);
+  }
+  static createValley(options2 = {}) {
+    return _GeometryFactory.createTerrain("valley", options2);
+  }
+  static createRidge(options2 = {}) {
+    return _GeometryFactory.createTerrain("ridge", options2);
+  }
+  static createCrater(options2 = {}) {
+    return _GeometryFactory.createTerrain("crater", options2);
   }
   static computeFlatNormals(positions, indices) {
     const normals = new Float32Array(positions.length);
@@ -13305,8 +14126,10 @@ var VERTEX_ANIM_FLAGS = {
   // 32
   DISPLACEMENT: 1 << 6,
   // 64
-  CLOTH: 1 << 7
+  CLOTH: 1 << 7,
   // 128
+  SOFT_BODY: 1 << 8
+  // 256
 };
 
 // src/shaders/standalone/pointer.effect.js
@@ -14217,6 +15040,7 @@ var MEMeshObj = class extends Materials {
       this.pointerEffect = { enabled: false };
     }
     this.pointerEffect = o2.pointerEffect;
+    this.effects = {};
     this.name = o2.name;
     this.done = false;
     this.canvas = canvas;
@@ -14251,7 +15075,7 @@ var MEMeshObj = class extends Materials {
     this.sceneBGL = o2.sceneBGL;
     this.materialBGL = o2.materialBGL;
     this.uniformBufferBindGroupLayout = o2.uniformBufferBindGroupLayout;
-    if (o2.physics.geometry !== "Cloth") {
+    if (o2.physics.geometry !== "Cloth" && o2.physics.geometry !== "SoftBody") {
       this.dummyClothBuffer = o2.dummyClothBuffer;
     }
     this.useScale = o2.useScale || false;
@@ -14505,7 +15329,7 @@ var MEMeshObj = class extends Materials {
         });
       });
     };
-    this.runProgram(o2).then((o_) => {
+    this.ready = this.runProgram(o2).then((o_) => {
       this.context.configure({
         device: this.device,
         format: this.presentationFormat,
@@ -14522,7 +15346,7 @@ var MEMeshObj = class extends Materials {
       }
       this.vertexNormalsBuffer = this.device.createBuffer({
         size: this.mesh.vertexNormals.length * Float32Array.BYTES_PER_ELEMENT,
-        usage: GPUBufferUsage.VERTEX,
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
         mappedAtCreation: true
       });
       {
@@ -14652,11 +15476,11 @@ var MEMeshObj = class extends Materials {
         size: this.vertexAnimParams.byteLength,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
       });
-      if (o_.physics.geometry === "Cloth") {
-        const maxClothParticles = 384;
+      if (o_.physics.geometry === "Cloth" || o_.physics.geometry === "SoftBody") {
+        const vertexCount = o_.physics.geometry === "SoftBody" ? Math.max(1, Math.ceil((o_.physics.vertices?.length || 0) / 3)) : 384;
         this.clothBuffer = this.device.createBuffer({
-          label: "ClothPhysicsStorage",
-          size: maxClothParticles * 4 * Float32Array.BYTES_PER_ELEMENT,
+          label: o_.physics.geometry === "SoftBody" ? "SoftBody Physics Storage" : "ClothPhysicsStorage",
+          size: vertexCount * 4 * Float32Array.BYTES_PER_ELEMENT,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
         });
       } else {
@@ -14667,12 +15491,13 @@ var MEMeshObj = class extends Materials {
         clothBuffer: this.clothBuffer,
         enableCloth: (startIndex = 0) => {
           this.vertexAnim.active = true;
-          this.vertexAnimParams[1] |= VERTEX_ANIM_FLAGS.CLOTH;
+          const physicsFlag = o_.physics.geometry === "SoftBody" ? VERTEX_ANIM_FLAGS.SOFT_BODY : VERTEX_ANIM_FLAGS.CLOTH;
+          this.vertexAnimParams[1] |= physicsFlag;
           this.vertexAnimParams[28] = startIndex;
           this.updateVertexAnimBuffer();
         },
         disableCloth: () => {
-          this.vertexAnimParams[1] &= ~VERTEX_ANIM_FLAGS.CLOTH;
+          this.vertexAnimParams[1] &= ~(VERTEX_ANIM_FLAGS.CLOTH | VERTEX_ANIM_FLAGS.SOFT_BODY);
           this.vertexAnim.clothBuffer = null;
           this.updateVertexAnimBuffer();
         },
@@ -14886,7 +15711,7 @@ var MEMeshObj = class extends Materials {
       this.done = true;
       this.updateModelUniformBuffer();
       if (this.texturesPaths.length > 1 && this.material.type == "mirror") {
-        this.loadEnvMap(this.texturesPaths, true).then((envTexture) => {
+        this._envMapReady = this.loadEnvMap(this.texturesPaths, true).then((envTexture) => {
           try {
             this.envMapParams.envTexture = envTexture;
           } catch (err) {
@@ -14905,10 +15730,14 @@ var MEMeshObj = class extends Materials {
           console.log("Err[create pipeline]:", err);
         }
       }
-    }).then(() => {
+    }).then(async () => {
+      if (this._envMapReady) await this._envMapReady;
       if (typeof this.objAnim !== "undefined" && this.objAnim !== null) {
         this.updateMeshListBuffers();
       }
+      return this;
+    });
+    this.ready.catch(() => {
     });
   }
   setUVScale(x2, y2 = x2) {
@@ -15429,147 +16258,6 @@ var MatrixSounds = class {
     }
   }
 };
-
-// src/engine/loader-obj.js
-var constructMesh = class {
-  constructor(objectData, inputArg) {
-    this.inputArg = inputArg;
-    this.objectData = objectData;
-    this.create(objectData, inputArg);
-    this.setScale = (s) => {
-      this.inputArg.scale = s;
-      this.create(this.objectData, this.inputArg);
-    };
-    this.updateBuffers = () => {
-      this.inputArg.scale = [0.1, 0.1, 0.1];
-      this.create(this.objectData, this.inputArg);
-    };
-  }
-  create = (objectData, inputArg, callback) => {
-    if (typeof callback === "undefined") callback = function() {
-    };
-    let initOrientation = [0, 1, 2];
-    var verts = [], vertNormals = [], textures = [], unpacked = {};
-    unpacked.verts = [];
-    unpacked.norms = [];
-    unpacked.textures = [];
-    unpacked.hashindices = {};
-    unpacked.indices = [];
-    unpacked.index = 0;
-    var lines = objectData.split("\n");
-    if (inputArg.swap[0] !== null) {
-      swap(inputArg.swap[0], inputArg.swap[1], initOrientation);
-    }
-    var VERTEX_RE = /^v\s/;
-    var NORMAL_RE = /^vn\s/;
-    var TEXTURE_RE = /^vt\s/;
-    var FACE_RE = /^f\s/;
-    var WHITESPACE_RE = /\s+/;
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i].trim();
-      var elements = line.split(WHITESPACE_RE);
-      elements.shift();
-      if (VERTEX_RE.test(line)) {
-        verts.push.apply(verts, elements);
-      } else if (NORMAL_RE.test(line)) {
-        vertNormals.push.apply(vertNormals, elements);
-      } else if (TEXTURE_RE.test(line)) {
-        textures.push.apply(textures, elements);
-      } else if (FACE_RE.test(line)) {
-        var quad = false;
-        for (var j = 0, eleLen = elements.length; j < eleLen; j++) {
-          if (j === 3 && !quad) {
-            j = 2;
-            quad = true;
-          }
-          if (elements[j] in unpacked.hashindices) {
-            unpacked.indices.push(unpacked.hashindices[elements[j]]);
-          } else {
-            var vertex = elements[j].split("/");
-            unpacked.verts.push(+verts[(vertex[0] - 1) * 3 + initOrientation[0]] * inputArg.scale[0]);
-            unpacked.verts.push(+verts[(vertex[0] - 1) * 3 + initOrientation[1]] * inputArg.scale[1]);
-            unpacked.verts.push(+verts[(vertex[0] - 1) * 3 + initOrientation[2]] * inputArg.scale[2]);
-            if (textures.length) {
-              unpacked.textures.push(+textures[(vertex[1] - 1) * 2 + 0]);
-              unpacked.textures.push(+textures[(vertex[1] - 1) * 2 + 1]);
-            }
-            unpacked.norms.push(+vertNormals[(vertex[2] - 1) * 3 + 0]);
-            unpacked.norms.push(+vertNormals[(vertex[2] - 1) * 3 + 1]);
-            unpacked.norms.push(+vertNormals[(vertex[2] - 1) * 3 + 2]);
-            unpacked.hashindices[elements[j]] = unpacked.index;
-            unpacked.indices.push(unpacked.index);
-            unpacked.index += 1;
-          }
-          if (j === 3 && quad) {
-            unpacked.indices.push(unpacked.hashindices[elements[0]]);
-          }
-        }
-      }
-    }
-    this.vertices = unpacked.verts;
-    this.vertexNormals = unpacked.norms;
-    this.textures = unpacked.textures;
-    this.indices = unpacked.indices;
-    callback();
-    return this;
-  };
-};
-var Ajax = function() {
-  var _this = this;
-  this.xmlhttp = new XMLHttpRequest();
-  this.get = function(url, callback) {
-    _this.xmlhttp.onreadystatechange = function() {
-      if (_this.xmlhttp.readyState === 4) {
-        callback(_this.xmlhttp.responseText, _this.xmlhttp.status);
-      }
-    };
-    _this.xmlhttp.open("GET", url, true);
-    _this.xmlhttp.send();
-  };
-};
-var downloadMeshes = function(nameAndURLs, completionCallback, inputArg) {
-  var semaphore = Object.keys(nameAndURLs).length;
-  var error = false;
-  if (typeof inputArg === "undefined") {
-    var inputArg = {
-      scale: [1, 1, 1],
-      swap: [null]
-    };
-  }
-  if (typeof inputArg.scale === "undefined") inputArg.scale = [1, 1, 1];
-  if (typeof inputArg.swap === "undefined") inputArg.swap = [null];
-  var meshes = {};
-  for (var mesh_name in nameAndURLs) {
-    if (nameAndURLs.hasOwnProperty(mesh_name)) {
-      new Ajax().get(
-        nameAndURLs[mesh_name],
-        /* @__PURE__ */ (function(name2) {
-          return function(data, status) {
-            if (status === 200) {
-              meshes[name2] = new constructMesh(data, inputArg);
-            } else {
-              error = true;
-              console.error('An error has occurred and the mesh "' + name2 + '" could not be downloaded.');
-            }
-            semaphore--;
-            if (semaphore === 0) {
-              if (error) {
-                console.error("An error has occurred and one or meshes has not been downloaded. The execution of the script has terminated.");
-                throw "";
-              }
-              completionCallback(meshes, inputArg.scale);
-            }
-          };
-        })(mesh_name)
-      );
-    }
-  }
-};
-function play(nameAni) {
-  this.animations.active = nameAni;
-  this.currentAni = this.animations[this.animations.active].from;
-  this.playing = true;
-}
 
 // src/shaders/vertexShadow.wgsl.js
 var vertexShadowWGSL = () => `
@@ -16133,6 +16821,7 @@ struct VertexAnimParams {
 @group(2) @binding(2) var<uniform> vertexAnim: VertexAnimParams;
 @group(2) @binding(3) var<uniform> morphBlend: f32;
 @group(2) @binding(4) var<storage, read> clothBuffer: array<vec4f>;
+@group(2) @binding(5) var<uniform> uvScale: vec2f;
 
 const ANIM_WAVE: u32 = 1u;
 const ANIM_WIND: u32 = 2u;
@@ -16146,6 +16835,7 @@ struct VertexInput {
   @location(0) position:  vec3f,
   @location(1) normal:    vec3f,
   @location(2) uv:        vec2f,
+  @location(3) color:      vec4f,
   @location(6) positionB: vec3f,
   @location(7) normalB:   vec3f,
 };
@@ -16155,6 +16845,7 @@ struct VertexOutput {
   @location(1) fragPos:   vec3f,
   @location(2) fragNorm:  vec3f,
   @location(3) uv:        vec2f,
+  @location(4) vertexColor: vec4f,
   @builtin(position) Position: vec4f,
 }
 
@@ -16243,7 +16934,8 @@ fn main(@builtin(vertex_index) vertexIndex: u32, input: VertexInput) -> VertexOu
     output.shadowPos = scene.lightViewProjMatrix * worldPos;
     // output.fragNorm  = norm;
     output.fragNorm  = normalize(normalMatrix*blendedNormal);
-    output.uv        = input.uv;
+    output.uv        = input.uv * uvScale;
+    output.vertexColor = input.color;
     return output;
   }
 
@@ -16269,7 +16961,8 @@ fn main(@builtin(vertex_index) vertexIndex: u32, input: VertexInput) -> VertexOu
   output.fragPos   = worldPos.xyz;
   output.shadowPos = scene.lightViewProjMatrix * worldPos;
   output.fragNorm  = normalize(normalMatrix * blendedNormal);
-  output.uv        = input.uv;
+  output.uv        = input.uv * uvScale;
+  output.vertexColor = input.color;
 
   return output;
 }
@@ -16635,7 +17328,10 @@ var SpotLight = class {
         // vertexAnim
         { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } },
         // morphBlend
-        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } }
+        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
+        // Procedural meshes carry UV scale at binding 5; keep the morph shadow
+        // layout compatible with their model bind group.
+        { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } }
       ]
     });
     this.shadowPipeline = this.device.createRenderPipeline({
@@ -19759,6 +20455,11 @@ var GLTFTextureFilter = {
   NEAREST_MIPMAP_LINEAR: 9986,
   LINEAR_MIPMAP_LINEAR: 9987
 };
+var GLTFTextureWrap = {
+  REPEAT: 10497,
+  CLAMP_TO_EDGE: 33071,
+  MIRRORED_REPEAT: 33648
+};
 function alignTo(val, align) {
   return Math.floor((val + align - 1) / align) * align;
 }
@@ -19965,6 +20666,8 @@ var GLTFMaterial = class {
   constructor(material, textures) {
     this.baseColorFactor = [1, 1, 1, 1];
     this.baseColorTexture = null;
+    this.metallicRoughnessTexture = null;
+    this.normalTexture = null;
     this.emissiveFactor = [0, 0, 0, 1];
     this.metallicFactor = 1;
     this.roughnessFactor = 1;
@@ -19975,6 +20678,9 @@ var GLTFMaterial = class {
       }
       if (pbr["baseColorTexture"] !== void 0) {
         this.baseColorTexture = textures[pbr["baseColorTexture"]["index"]];
+      }
+      if (pbr["metallicRoughnessTexture"] !== void 0) {
+        this.metallicRoughnessTexture = textures[pbr["metallicRoughnessTexture"]["index"]];
       }
       if (pbr["metallicFactor"] !== void 0) {
         this.metallicFactor = pbr["metallicFactor"];
@@ -19987,6 +20693,9 @@ var GLTFMaterial = class {
       this.emissiveFactor[0] = material["emissiveFactor"][0];
       this.emissiveFactor[1] = material["emissiveFactor"][1];
       this.emissiveFactor[2] = material["emissiveFactor"][2];
+    }
+    if (material["normalTexture"] !== void 0) {
+      this.normalTexture = textures[material["normalTexture"]["index"]];
     }
     this.gpuBuffer = null;
     this.bindGroupLayout = null;
@@ -20030,13 +20739,31 @@ var GLTFMaterial = class {
 };
 var GLTFSampler = class {
   constructor(sampler, device2) {
-    var magFilter = sampler["magFilter"] === void 0 || sampler["magFilter"] == GLTFTextureFilter.LINEAR ? "linear" : "nearest";
-    var minFilter = sampler["minFilter"] === void 0 || sampler["minFilter"] == GLTFTextureFilter.LINEAR ? "linear" : "nearest";
+    const magFilter = sampler.magFilter === GLTFTextureFilter.NEAREST ? "nearest" : "linear";
+    let minFilter = "linear";
+    let mipmapFilter = "nearest";
+    switch (sampler.minFilter) {
+      case GLTFTextureFilter.NEAREST:
+      case GLTFTextureFilter.NEAREST_MIPMAP_NEAREST:
+        minFilter = "nearest";
+        break;
+      case GLTFTextureFilter.LINEAR_MIPMAP_NEAREST:
+        minFilter = "linear";
+        break;
+      case GLTFTextureFilter.NEAREST_MIPMAP_LINEAR:
+        minFilter = "nearest";
+        mipmapFilter = "linear";
+        break;
+      case GLTFTextureFilter.LINEAR_MIPMAP_LINEAR:
+        minFilter = "linear";
+        mipmapFilter = "linear";
+        break;
+    }
     var wrapS = "repeat";
     if (sampler["wrapS"] !== void 0) {
-      if (sampler["wrapS"] == GLTFTextureFilter.REPEAT) {
+      if (sampler["wrapS"] == GLTFTextureWrap.REPEAT) {
         wrapS = "repeat";
-      } else if (sampler["wrapS"] == GLTFTextureFilter.CLAMP_TO_EDGE) {
+      } else if (sampler["wrapS"] == GLTFTextureWrap.CLAMP_TO_EDGE) {
         wrapS = "clamp-to-edge";
       } else {
         wrapS = "mirror-repeat";
@@ -20044,9 +20771,9 @@ var GLTFSampler = class {
     }
     var wrapT = "repeat";
     if (sampler["wrapT"] !== void 0) {
-      if (sampler["wrapT"] == GLTFTextureFilter.REPEAT) {
+      if (sampler["wrapT"] == GLTFTextureWrap.REPEAT) {
         wrapT = "repeat";
-      } else if (sampler["wrapT"] == GLTFTextureFilter.CLAMP_TO_EDGE) {
+      } else if (sampler["wrapT"] == GLTFTextureWrap.CLAMP_TO_EDGE) {
         wrapT = "clamp-to-edge";
       } else {
         wrapT = "mirror-repeat";
@@ -20055,6 +20782,7 @@ var GLTFSampler = class {
     this.sampler = device2.createSampler({
       magFilter,
       minFilter,
+      mipmapFilter,
       addressModeU: wrapS,
       addressModeV: wrapT
     });
@@ -20066,6 +20794,7 @@ var GLTFTexture = class {
     this.sampler = sampler.sampler;
     this.image = image;
     this.imageView = image.createView();
+    this.linearImageView = image.createView({ format: "rgba8unorm" });
   }
 };
 var GLBModel = class {
@@ -20103,11 +20832,12 @@ async function uploadGLBModel(buffer, device2) {
         glbBuffer,
         glbJsonData.bufferViews[imgJson.bufferView]
       );
-      const blob = new Blob([view.buffer], { type: imgJson["mime/type"] });
+      const blob = new Blob([view.buffer], { type: imgJson.mimeType });
       const img = await createImageBitmap(blob);
       const gpuImg = device2.createTexture({
         size: [img.width, img.height, 1],
         format: "rgba8unorm-srgb",
+        viewFormats: ["rgba8unorm"],
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT
       });
       device2.queue.copyExternalImageToTexture(
@@ -20123,9 +20853,14 @@ async function uploadGLBModel(buffer, device2) {
   const samplers = (glbJsonData.samplers || []).map(
     (s) => new GLTFSampler(s, device2)
   );
-  const textures = (glbJsonData.textures || []).map((tex) => {
+  const textures = (glbJsonData.textures || []).map((tex, textureIndex) => {
     const sampler = tex.sampler !== void 0 ? samplers[tex.sampler] : defaultSampler;
-    return new GLTFTexture(sampler, images[tex.source]);
+    const sourceIndex = tex.source ?? tex.extensions?.EXT_texture_webp?.source;
+    const image = images[sourceIndex];
+    if (!image) {
+      throw new Error(`GLB texture ${textureIndex} has no supported image source`);
+    }
+    return new GLTFTexture(sampler, image);
   });
   const defaultMaterial = new GLTFMaterial({});
   const materials = (glbJsonData.materials || []).map(
@@ -20986,7 +21721,7 @@ fn main(input: FragmentInput) -> FragOut {
       lightContribution += contrib * visibility;
   }
   let texColor = textureSample(meshTexture, meshSampler, input.uv);
-  var finalColor = texColor.rgb * ( material.ambientColor + scene.globalAmbient + lightContribution);
+  var finalColor = materialData.baseColor * ( material.ambientColor + scene.globalAmbient + lightContribution);
   finalColor *= input.colorMult.rgb;
   let N = normalize(input.fragNorm);
   let V = normalize(scene.cameraPos - input.fragPos);
@@ -21277,7 +22012,7 @@ fn main(input: FragmentInput) -> FragOut {
                     mix(vec3f(0.04), vec3f(1.0), vec3f(materialData.metallic)));
   let texColor   = textureSample(meshTexture, meshSampler, input.uv);
   // var finalColor = texColor.rgb * (scene.globalAmbient + lightContribution);
-  var finalColor = texColor.rgb * ( material.ambientColor + scene.globalAmbient + lightContribution);
+  var finalColor = materialData.baseColor * ( material.ambientColor + scene.globalAmbient + lightContribution);
 
   finalColor = mix(envColor, finalColor, mirrorParams.baseColorMix);
   finalColor = mix(finalColor, envColor, envFresn * mirrorParams.reflectivity);
@@ -21349,6 +22084,7 @@ var MaterialsInstanced = class {
       { bytesPerRow: 4 },
       [1, 1, 1]
     );
+    this.defaultBaseTexture = mrDummyTex;
     this.metallicRoughnessTextureView = mrDummyTex.createView();
     this.metallicRoughnessSampler = this.device.createSampler({
       magFilter: "linear",
@@ -21376,35 +22112,23 @@ var MaterialsInstanced = class {
     ]);
     this.device.queue.writeBuffer(this.materialPBRBuffer, 0, materialArray.buffer);
     this._materialParams = { baseColorFactor, metallicFactor, roughnessFactor, effectMix, lightingEnabled, ambientColor };
-    if (this.material.type == "normalmap") {
-      const normalTexInfo = this.glb.glbJsonData.materials[0].normalTexture;
-      if (normalTexInfo) {
-        const tex = this.glb.glbJsonData.glbTextures[normalTexInfo.index];
-        this.normalTextureView = tex.createView();
-        this.normalSampler = this.device.createSampler({
-          magFilter: "linear",
-          minFilter: "linear"
-        });
-      }
-    } else {
-      this.normalDummyTex = device2.createTexture({
-        size: [1, 1, 1],
-        format: "rgba8unorm",
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
-      });
-      const neutralNormal = new Uint8Array([128, 128, 255, 255]);
-      this.device.queue.writeTexture(
-        { texture: this.normalDummyTex },
-        neutralNormal,
-        { bytesPerRow: 4 },
-        [1, 1, 1]
-      );
-      this.normalTextureView = this.normalDummyTex.createView();
-      this.normalSampler = this.device.createSampler({
-        magFilter: "linear",
-        minFilter: "linear"
-      });
-    }
+    this.normalDummyTex = device2.createTexture({
+      size: [1, 1, 1],
+      format: "rgba8unorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+    });
+    const neutralNormal = new Uint8Array([128, 128, 255, 255]);
+    this.device.queue.writeTexture(
+      { texture: this.normalDummyTex },
+      neutralNormal,
+      { bytesPerRow: 4 },
+      [1, 1, 1]
+    );
+    this.normalTextureView = this.normalDummyTex.createView();
+    this.normalSampler = this.device.createSampler({
+      magFilter: "linear",
+      minFilter: "linear"
+    });
     if (this.material.type == "water") {
       this.createBufferForWater();
     }
@@ -21623,9 +22347,9 @@ var MaterialsInstanced = class {
     }
   }
   setupMaterialPBR(baseColorFactor, metallicFactor, roughnessFactor, effectMix = 0, lightingEnabled = 1, ambientColor = [1, 1, 1]) {
-    if (!metallicFactor) metallicFactor = 0.5;
+    if (metallicFactor === void 0 || metallicFactor === null) metallicFactor = 0.5;
     if (!baseColorFactor) baseColorFactor = [0.5, 0.5, 0.5, 1];
-    if (!roughnessFactor) roughnessFactor = 0.5;
+    if (roughnessFactor === void 0 || roughnessFactor === null) roughnessFactor = 0.5;
     const materialArray = new Float32Array([
       ...baseColorFactor,
       // 4 floats
@@ -21821,13 +22545,35 @@ var MaterialsInstanced = class {
     return this.glb.glbTextures[texIndex].createView();
   }
   createBindGroupForRender(key) {
-    let textureResource = this.texture0.createView();
+    const baseTexture = this.texture0 || this.defaultBaseTexture;
+    let textureResource = baseTexture.createView();
+    let metallicRoughnessTextureView = this.metallicRoughnessTextureView;
+    let normalTextureView = this.normalTextureView;
+    let imageSampler = this.imageSampler;
+    let metallicRoughnessSampler = this.metallicRoughnessSampler;
+    let normalSampler = this.normalSampler;
+    const glbMaterial = this.skinnedNode?.mesh?.primitives?.[this.primitiveIndex]?.material;
     if (this.material.useTextureFromGlb === true) {
-      const material = this.skinnedNode.mesh.primitives[0].material;
-      textureResource = material.baseColorTexture.imageView;
+      if (glbMaterial) {
+        textureResource = glbMaterial.baseColorTexture?.imageView ?? this.defaultBaseTexture.createView();
+        metallicRoughnessTextureView = glbMaterial.metallicRoughnessTexture?.linearImageView ?? this.metallicRoughnessTextureView;
+        normalTextureView = glbMaterial.normalTexture?.linearImageView ?? this.normalTextureView;
+        imageSampler = glbMaterial.baseColorTexture?.sampler ?? imageSampler;
+        metallicRoughnessSampler = glbMaterial.metallicRoughnessTexture?.sampler ?? metallicRoughnessSampler;
+        normalSampler = glbMaterial.normalTexture?.sampler ?? normalSampler;
+        const params = this._materialParams;
+        this.setupMaterialPBR(
+          glbMaterial.baseColorFactor,
+          glbMaterial.metallicFactor,
+          glbMaterial.roughnessFactor,
+          params.effectMix,
+          params.lightingEnabled,
+          params.ambientColor
+        );
+      }
     }
     key = JSON.stringify(key);
-    if (typeof this.material.share !== "undefined" && this.material.share == true) {
+    if (this.material.useTextureFromGlb !== true && typeof this.material.share !== "undefined" && this.material.share == true) {
       if (!this.materialBindGroupCache._cache.has(key)) {
         this.materialBindGroupCache._cache.set(
           key,
@@ -21835,12 +22581,12 @@ var MaterialsInstanced = class {
             layout: this.materialBGL,
             entries: [
               { binding: 0, resource: textureResource },
-              { binding: 1, resource: this.imageSampler },
-              { binding: 2, resource: this.metallicRoughnessTextureView },
-              { binding: 3, resource: this.metallicRoughnessSampler },
+              { binding: 1, resource: imageSampler },
+              { binding: 2, resource: metallicRoughnessTextureView },
+              { binding: 3, resource: metallicRoughnessSampler },
               { binding: 4, resource: { buffer: this.materialPBRBuffer } },
-              { binding: 5, resource: this.normalTextureView },
-              { binding: 6, resource: this.normalSampler }
+              { binding: 5, resource: normalTextureView },
+              { binding: 6, resource: normalSampler }
             ]
           })
         );
@@ -21852,12 +22598,12 @@ var MaterialsInstanced = class {
           layout: this.materialBGL,
           entries: [
             { binding: 0, resource: textureResource },
-            { binding: 1, resource: this.imageSampler },
-            { binding: 2, resource: this.metallicRoughnessTextureView },
-            { binding: 3, resource: this.metallicRoughnessSampler },
+            { binding: 1, resource: imageSampler },
+            { binding: 2, resource: metallicRoughnessTextureView },
+            { binding: 3, resource: metallicRoughnessSampler },
             { binding: 4, resource: { buffer: this.materialPBRBuffer } },
-            { binding: 5, resource: this.normalTextureView },
-            { binding: 6, resource: this.normalSampler }
+            { binding: 5, resource: normalTextureView },
+            { binding: 6, resource: normalSampler }
           ]
         });
       }
@@ -21867,12 +22613,12 @@ var MaterialsInstanced = class {
         layout: this.materialBGL,
         entries: [
           { binding: 0, resource: textureResource },
-          { binding: 1, resource: this.imageSampler },
-          { binding: 2, resource: this.metallicRoughnessTextureView },
-          { binding: 3, resource: this.metallicRoughnessSampler },
+          { binding: 1, resource: imageSampler },
+          { binding: 2, resource: metallicRoughnessTextureView },
+          { binding: 3, resource: metallicRoughnessSampler },
           { binding: 4, resource: { buffer: this.materialPBRBuffer } },
-          { binding: 5, resource: this.normalTextureView },
-          { binding: 6, resource: this.normalSampler }
+          { binding: 5, resource: normalTextureView },
+          { binding: 6, resource: normalSampler }
         ]
       });
     }
@@ -23285,6 +24031,7 @@ var MEMeshObjInstances = class extends MaterialsInstanced {
       this.raycast = o2.raycast;
     }
     this.pointerEffect = o2.pointerEffect;
+    this.effects = {};
     this.name = o2.name;
     this.done = false;
     this.canvas = canvas;
@@ -23536,7 +24283,7 @@ var MEMeshObjInstances = class extends MaterialsInstanced {
         });
       });
     };
-    this.runProgram().then(() => {
+    this.ready = this.runProgram().then(() => {
       this.context.configure({
         device: this.device,
         format: this.presentationFormat,
@@ -24090,6 +24837,9 @@ var MEMeshObjInstances = class extends MaterialsInstanced {
       if (typeof this.objAnim !== "undefined" && this.objAnim !== null) {
         this.updateMeshListBuffers();
       }
+      return this;
+    });
+    this.ready.catch(() => {
     });
   }
   setUVScale(x2, y2 = x2) {
@@ -28752,6 +29502,7 @@ var FluxCodexVertex = class {
     <hr>
     <span>Scene</span>
     <button onclick="app.editor.fluxCodexVertex.addNode('getSceneObject')">Get Scene Object</button>
+    <button onclick="app.editor.fluxCodexVertex.addNode('getRuntimeSceneObject')">Get Runtime Scene Object</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('getSceneLight')">Get Scene Light</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('getObjectAnimation')">Get Object Animation</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('setPosition')">Set Position</button>
@@ -28769,6 +29520,7 @@ var FluxCodexVertex = class {
     <button onclick="app.editor.fluxCodexVertex.addNode('setRotateZ')">Set RotateZ</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('setTexture')">Set Texture</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('onTargetPositionReach')">onTargetPositionReach</button>
+    <button onclick="app.editor.fluxCodexVertex.addNode('bindTargetPositionReach')">Bind Target Position Reach</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('dynamicFunction')">Function Dinamic</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('refFunction')">Function by Ref</button>
     <button onclick="app.editor.fluxCodexVertex.addNode('getSubObject')">Get Sub Object</button>
@@ -30059,7 +30811,9 @@ var FluxCodexVertex = class {
           { name: "delay", type: "number" }
         ],
         outputs: [
-          { name: "execOut", type: "action" }
+          { name: "execOut", type: "action" },
+          { name: "complete", type: "action" },
+          { name: "objects", type: "any" }
         ],
         fields: [
           { key: "material", value: "standard" },
@@ -31066,6 +31820,22 @@ var FluxCodexVertex = class {
         accessObjectLiteral: "window.app?.mainRenderBundle",
         exposeProps: ["name", "position", "rotation", "scale"]
       }),
+      getRuntimeSceneObject: (id2, x2, y2) => ({
+        noExec: true,
+        id: id2,
+        title: "Get Runtime Scene Object",
+        x: x2,
+        y: y2,
+        category: "scene",
+        inputs: [{ name: "objectName", type: "string" }],
+        outputs: [
+          { name: "object", type: "object" },
+          { name: "position", type: "object" },
+          { name: "name", type: "string" }
+        ],
+        fields: [{ key: "objectName", value: "" }],
+        builtIn: true
+      }),
       getShaderGraph: (id2, x2, y2) => ({
         noExec: true,
         id: id2,
@@ -31546,6 +32316,22 @@ var FluxCodexVertex = class {
         outputs: [{ name: "exec", type: "action" }],
         _listenerAttached: false
       }),
+      bindTargetPositionReach: (id2, x2, y2) => ({
+        id: id2,
+        x: x2,
+        y: y2,
+        title: "Bind Target Position Reach",
+        category: "action",
+        inputs: [
+          { name: "exec", type: "action" },
+          { name: "position", type: "object" }
+        ],
+        outputs: [
+          { name: "execOut", type: "action" },
+          { name: "reached", type: "action" }
+        ],
+        _listenerAttached: false
+      }),
       fetch: (id2, x2, y2) => ({
         id: id2,
         title: "Fetch",
@@ -31969,6 +32755,7 @@ LIST OF INTEREST OBJECT:
     if (node2.title === "On Key" && pinName == "keyCode") return node2.lastKey;
     if (node2.title === "Generator Pyramid" && pinName == "objectNames") return node2._returnCache;
     if (node2.title === "Generator Wall" && pinName == "objectNames") return node2._returnCache;
+    if (node2.title === "Generator" && pinName === "objects") return node2._returnCache;
     if (node2.title === "Audio Reactive Node") {
       if (pinName === "low") {
         return node2._returnCache[0];
@@ -32046,6 +32833,20 @@ LIST OF INTEREST OBJECT:
     if (field) return field.value;
     const inputPin = node2.inputs?.find((p) => p.name === pinName);
     if (inputPin) return inputPin.default ?? 0;
+    if (node2.title === "Get Runtime Scene Object") {
+      const nameLink = this.links.find(
+        (l) => l.to.node === nodeId2 && l.to.pin === "objectName"
+      );
+      const nameField = node2.fields?.find((f) => f.key === "objectName");
+      const objectName2 = nameLink ? this.getValue(nameLink.from.node, nameLink.from.pin, visited) : nameField?.value;
+      if (!objectName2 || !app?.getSceneObjectByName) return void 0;
+      const runtimeObject = app.getSceneObjectByName(objectName2);
+      if (!runtimeObject) return void 0;
+      if (pinName === "object") return runtimeObject;
+      if (pinName === "position") return runtimeObject.position;
+      if (pinName === "name") return runtimeObject.name;
+      return void 0;
+    }
     if (node2.title === "Get Scene Object" || node2.title === "Get Scene Animation" || node2.title === "Get Scene Light") {
       const objName = this._getSceneSelectedName(node2);
       if (!objName) return void 0;
@@ -32417,7 +33218,33 @@ LIST OF INTEREST OBJECT:
       n.finished = true;
       return;
     }
-    if (n.title === "On Target Position Reach") {
+    if (n.title === "Bind Target Position Reach") {
+      let pos2 = this.getValue(nodeId, "position");
+      if (pos2 && typeof pos2.onTargetPositionReach !== "function" && pos2.position) {
+        pos2 = pos2.position;
+      }
+      if (!pos2 || typeof pos2.onTargetPositionReach !== "function") {
+        console.warn("[Bind Target Position Reach] Expected a live Position reference.");
+        this.enqueueOutputs(n, "execOut");
+        return;
+      }
+      if (!n._boundPositions || typeof n._boundPositions.has !== "function") {
+        n._boundPositions = /* @__PURE__ */ new WeakSet();
+      }
+      if (!n._boundPositions.has(pos2)) {
+        const graph = this;
+        const previousHandler = pos2.onTargetPositionReach;
+        const handler = function(...args2) {
+          if (typeof previousHandler === "function") previousHandler.apply(this, args2);
+          graph.enqueueOutputs(n, "reached");
+        };
+        pos2.onTargetPositionReach = handler;
+        n._boundPositions.add(pos2);
+      }
+      n._listenerAttached = true;
+      this.enqueueOutputs(n, "execOut");
+      return;
+    } else if (n.title === "On Target Position Reach") {
       const pos2 = this.getValue(nodeId, "position");
       console.info("On Target Position Reach ", pos2);
       if (!pos2) return;
@@ -32596,7 +33423,16 @@ LIST OF INTEREST OBJECT:
         const createdField = n.fields.find((f) => f.key === "created");
         if (createdField.value == "false" || createdField.value == false) {
           console.log("!GEN! ONCE!");
-          app.physicsBodiesGenerator(mat, pos, rot, texturePath, name, geo, raycast, scale, sum, delay);
+          app.physicsBodiesGenerator(mat, pos, rot, texturePath, name, geo, raycast, scale, sum, delay).then(() => {
+            const generatedObjects = Array.from(
+              { length: Math.max(0, Number(sum) || 0) },
+              (_, index) => app.getSceneObjectByName(`${name}_${index}`)
+            ).filter(Boolean);
+            n._returnCache = generatedObjects;
+            this.enqueueOutputs(n, "complete");
+          }).catch((error) => {
+            console.error("[Generator] Runtime object generation failed:", error);
+          });
         }
         this.enqueueOutputs(n, "execOut");
         return;
@@ -33259,14 +34095,14 @@ LIST OF INTEREST OBJECT:
     } else if (n.title === "Translate By Y") {
       const pos2 = this.getValue(nodeId, "position");
       if (pos2?.translateByY) {
-        pos2.translateByX(this.getValue(nodeId, "y"));
+        pos2.translateByY(this.getValue(nodeId, "y"));
       }
       this.enqueueOutputs(n, "execOut");
       return;
     } else if (n.title === "Translate By Z") {
       const pos2 = this.getValue(nodeId, "position");
       if (pos2?.translateByZ) {
-        pos2.translateByX(this.getValue(nodeId, "z"));
+        pos2.translateByZ(this.getValue(nodeId, "z"));
       }
       this.enqueueOutputs(n, "execOut");
       return;
@@ -35532,7 +36368,6 @@ var Editor = class {
       <button class="btn4 btnLeftBox themePhysics" onclick="app.editor.fluxCodexVertex.addNode('setForceOnHit')">Set Force On Hit</button>
       <span>String Operations</span>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('startsWith')">Starts With</button>
-      <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('startsWith')">Starts With</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('endsWith')">Ends With</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('includes')">includes</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('toUpperCase')">toUpperCase</button>
@@ -35540,8 +36375,8 @@ var Editor = class {
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('trim')">Trim</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('length')">Length</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('substring')">Substring</button>
-      <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('startsWith')">Replace</button>
-      <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('startsWith')">Split</button>
+      <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('replace')">Replace</button>
+      <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('split')">Split</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('concat')">Concat</button>
       <button class="btn4 btnLeftBox themeStrings" onclick="app.editor.fluxCodexVertex.addNode('isEmpty')">isEmpty</button>
 
@@ -35855,199 +36690,6 @@ function combinePassWGSL() {
 `;
 }
 
-// src/engine/raycast.js
-var touchCoordinate = {
-  enabled: false,
-  x: 0,
-  y: 0,
-  stopOnFirstDetectedHit: false
-};
-var _invProj = mat4Impl.create();
-var _invView = mat4Impl.create();
-var _clip = new Float32Array([0, 0, 1, 1]);
-var _rayOrigin = new Float32Array(3);
-var rayHitClick = {
-  hitObject: null,
-  hitPoint: null,
-  hitNormal: null,
-  hitDistance: null,
-  rayOrigin: null,
-  rayDirection: null,
-  screenCoords: null,
-  camera: null,
-  timestamp: null,
-  button: null,
-  eventName: null
-};
-var rayHitMouseDown = {
-  hitObject: null,
-  hitPoint: null,
-  hitNormal: null,
-  hitDistance: null,
-  rayOrigin: null,
-  rayDirection: null,
-  screenCoords: null,
-  camera: null,
-  timestamp: null,
-  button: null,
-  eventName: null
-};
-var rayHitMouseMove = {
-  hitObject: null,
-  hitPoint: null,
-  hitNormal: null,
-  hitDistance: null,
-  rayOrigin: null,
-  rayDirection: null,
-  screenCoords: null,
-  camera: null,
-  timestamp: null,
-  button: null,
-  eventName: null
-};
-var rayHitEventClick = new CustomEvent("ray.hit.event", { detail: rayHitClick });
-var rayHitEventMouseDown = new CustomEvent("ray.hit.mousedown", { detail: rayHitMouseDown });
-var rayHitEventMouseMove = new CustomEvent("ray.hit.event.mm", { detail: rayHitMouseMove });
-function getRayFromMouse(event, canvas, camera) {
-  const rect = canvas.getBoundingClientRect();
-  let x2, y2;
-  if (document.pointerLockElement === canvas) {
-    x2 = 0;
-    y2 = 0;
-  } else {
-    x2 = (event.clientX - rect.left) / rect.width * 2 - 1;
-    y2 = -((event.clientY - rect.top) / rect.height * 2 - 1);
-  }
-  mat4Impl.inverse(camera.projectionMatrix, _invProj);
-  mat4Impl.inverse(camera.view, _invView);
-  _clip[0] = x2;
-  _clip[1] = y2;
-  let eye = vec4Impl.transformMat4(_clip, _invProj);
-  eye = [eye[0], eye[1], -1, 0];
-  const worldDir4 = vec4Impl.transformMat4(eye, _invView);
-  const rayDirection = vec3Impl.normalize([worldDir4[0], worldDir4[1], worldDir4[2]]);
-  _rayOrigin[0] = camera.position[0];
-  _rayOrigin[1] = camera.position[1];
-  _rayOrigin[2] = camera.position[2];
-  return { rayOrigin: _rayOrigin, rayDirection, screen: { x: x2, y: y2 } };
-}
-function rayIntersectsSphere(rayOrigin, rayDirection, sphereCenter, sphereRadius) {
-  const center = [sphereCenter.x, sphereCenter.y, sphereCenter.z];
-  const oc = vec3Impl.subtract(rayOrigin, center);
-  const a = vec3Impl.dot(rayDirection, rayDirection);
-  const b = 2 * vec3Impl.dot(oc, rayDirection);
-  const c = vec3Impl.dot(oc, oc) - sphereRadius * sphereRadius;
-  const discriminant = b * b - 4 * a * c;
-  if (discriminant < 0) return null;
-  const t2 = (-b - Math.sqrt(discriminant)) / (2 * a);
-  if (t2 < 0) return null;
-  const hitPoint = vec3Impl.add(rayOrigin, vec3Impl.mulScalar(rayDirection, t2));
-  const hitNormal = vec3Impl.normalize(vec3Impl.subtract(hitPoint, center));
-  return { t: t2, hitPoint, hitNormal };
-}
-function rayIntersectsAABB(rayOrigin, rayDirection, boxMin, boxMax) {
-  let tmin = (boxMin[0] - rayOrigin[0]) / rayDirection[0];
-  let tmax = (boxMax[0] - rayOrigin[0]) / rayDirection[0];
-  if (tmin > tmax) [tmin, tmax] = [tmax, tmin];
-  let tymin = (boxMin[1] - rayOrigin[1]) / rayDirection[1];
-  let tymax = (boxMax[1] - rayOrigin[1]) / rayDirection[1];
-  if (tymin > tymax) [tymin, tymax] = [tymax, tymin];
-  if (tmin > tymax || tymin > tmax) return null;
-  if (tymin > tmin) tmin = tymin;
-  if (tymax < tmax) tmax = tymax;
-  let tzmin = (boxMin[2] - rayOrigin[2]) / rayDirection[2];
-  let tzmax = (boxMax[2] - rayOrigin[2]) / rayDirection[2];
-  if (tzmin > tzmax) [tzmin, tzmax] = [tzmax, tzmin];
-  if (tmin > tzmax || tzmin > tmax) return null;
-  const t2 = Math.max(tmin, 0);
-  const hitPoint = vec3Impl.add(rayOrigin, vec3Impl.mulScalar(rayDirection, t2));
-  return { t: t2, hitPoint };
-}
-function computeWorldVertsAndAABB(object) {
-  if (object._aabbCache && object._aabbCache.x === object.position.x && object._aabbCache.y === object.position.y && object._aabbCache.z === object.position.z) {
-    return object._aabbCache;
-  }
-  const modelMatrix = object.getModelMatrix(object.position, true);
-  const min2 = [Infinity, Infinity, Infinity];
-  const max2 = [-Infinity, -Infinity, -Infinity];
-  const verts = object.meshA ? object.meshA.vertices : object.mesh.vertices;
-  for (let i = 0; i < verts.length; i += 3) {
-    const world = vec3Impl.transformMat4(
-      [verts[i], verts[i + 1], verts[i + 2]],
-      modelMatrix
-    );
-    min2[0] = Math.min(min2[0], world[0]);
-    min2[1] = Math.min(min2[1], world[1]);
-    min2[2] = Math.min(min2[2], world[2]);
-    max2[0] = Math.max(max2[0], world[0]);
-    max2[1] = Math.max(max2[1], world[1]);
-    max2[2] = Math.max(max2[2], world[2]);
-  }
-  object._aabbCache = {
-    modelMatrix,
-    boxMin: min2,
-    boxMax: max2,
-    x: object.position.x,
-    y: object.position.y,
-    z: object.position.z
-  };
-  return object._aabbCache;
-}
-function dispatchRayHitEvent(canvas, data) {
-  const e = data.eventName === "click" ? rayHitEventClick : data.eventName === "mousedown" ? rayHitEventMouseDown : rayHitEventMouseMove;
-  e.detail.hitObject = data.hitObject;
-  e.detail.hitPoint = data.hitPoint;
-  e.detail.hitNormal = data.hitNormal;
-  e.detail.hitDistance = data.hitDistance;
-  e.detail.rayOrigin = data.rayOrigin;
-  e.detail.rayDirection = data.rayDirection;
-  e.detail.screenCoords = data.screenCoords;
-  e.detail.camera = data.camera;
-  e.detail.timestamp = data.timestamp;
-  e.detail.button = data.button;
-  e.detail.eventName = data.eventName;
-  canvas.dispatchEvent(e);
-}
-function addRaycastsListener(canvasId = "canvas1", eventName = "click") {
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) {
-    console.warn(`[Raycaster] Canvas with id '${canvasId}' not found.`);
-    return;
-  }
-  canvas.addEventListener(eventName, (event) => {
-    const camera = app.cameras[app.mainCameraParams.type];
-    const { rayOrigin, rayDirection, screen: screen2 } = getRayFromMouse(event, canvas, camera);
-    let closestHit = null;
-    for (const object of app.mainRenderBundle) {
-      if (!object.raycast?.enabled) continue;
-      const { boxMin, boxMax } = computeWorldVertsAndAABB(object);
-      const hitAABB = rayIntersectsAABB(rayOrigin, rayDirection, boxMin, boxMax);
-      if (!hitAABB) continue;
-      const sphereHit = rayIntersectsSphere(rayOrigin, rayDirection, object.position, object.raycast.radius);
-      const hit = sphereHit || hitAABB;
-      if (hit && (!closestHit || hit.t < closestHit.t)) {
-        closestHit = { ...hit, hitObject: object };
-        if (touchCoordinate.stopOnFirstDetectedHit) break;
-      }
-    }
-    if (closestHit) {
-      dispatchRayHitEvent(canvas, {
-        hitObject: closestHit.hitObject,
-        hitPoint: closestHit.hitPoint,
-        hitNormal: closestHit.hitNormal || null,
-        hitDistance: closestHit.t,
-        rayOrigin,
-        rayDirection,
-        screenCoords: screen2,
-        camera,
-        timestamp: performance.now(),
-        button: event.button,
-        eventName
-      });
-    }
-  });
-}
-
 // src/engine/procedural-mesh.js
 var ProceduralMeshObj = class extends Materials {
   constructor(canvas, device2, context, o2, inputHandler, globalAmbient, cameraBuffer) {
@@ -36076,11 +36718,23 @@ var ProceduralMeshObj = class extends Materials {
     this.shadowsCast = true;
     this.sceneBGL = o2.sceneBGL;
     this.materialBGL = o2.materialBGL;
-    this.uniformBufferBindGroupLayout = o2.uniformBufferBindGroupLayout;
-    if (o2.physics.geometry !== "Cloth") {
+    this.uniformBufferBindGroupLayout = this.device.createBindGroupLayout({
+      label: "proceduralMeshUniformBufferBindGroupLayout",
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } },
+        { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } },
+        { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } },
+        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
+        { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } }
+      ]
+    });
+    if (o2.physics.geometry !== "Cloth" && o2.physics.geometry !== "SoftBody") {
       this.dummyClothBuffer = o2.dummyClothBuffer;
     }
     this._o = o2;
+    this.vertexColorsEnabled = o2.vertexColorsEnabled !== false;
+    this.vertexColors = this.vertexColorsEnabled && (Array.isArray(o2.vertexColors) || ArrayBuffer.isView(o2.vertexColors)) ? Float32Array.from(o2.vertexColors) : null;
     if (o2.meshA && o2.meshB) {
       const pair = MeshMorpher.createMatchedPair(o2.meshA, o2.meshB, o2.resolutionU || 32, o2.resolutionV || 32);
       this.meshA = pair.meshA;
@@ -36092,6 +36746,9 @@ var ProceduralMeshObj = class extends Materials {
       this.meshA = this._loadGeometry(o2.geometryA);
       this.meshB = o2.geometryB ? this._loadGeometry(o2.geometryB) : this._loadGeometry(o2.geometryA);
       this._validateMorphCompatibility();
+    }
+    if (!Number.isInteger(this.vertexCount) && this.meshA) {
+      this.vertexCount = this.meshA.vertexCount;
     }
     this.morphBlend = o2.morphBlend ?? 0;
     this.morphAnimation = {
@@ -36126,6 +36783,7 @@ var ProceduralMeshObj = class extends Materials {
     this.presentationFormat = navigator.gpu.getPreferredCanvasFormat();
     this.raycast = o2.raycast || { enabled: false, radius: 2 };
     this.pointerEffect = o2.pointerEffect || { enabled: false };
+    this.effects = {};
     if (typeof o2.vertexWGSL !== "undefined") {
       this.vertexWGSL = o2.vertexWGSL;
     }
@@ -36145,6 +36803,7 @@ var ProceduralMeshObj = class extends Materials {
         frontFace: o2.primitive.frontFace ? o2.primitive.frontFace : "ccw"
       };
     }
+    this.texturesPaths = [];
     this.runProgram = () => {
       return new Promise(async (resolve) => {
         this.shadowDepthTextureSize = 512;
@@ -36293,7 +36952,7 @@ var ProceduralMeshObj = class extends Materials {
   }
   _setupBuffers() {
     this.context.configure({ device: this.device, format: this.presentationFormat, alphaMode: "premultiplied" });
-    const createBuffer = (data, usage = GPUBufferUsage.VERTEX) => {
+    const createBuffer = (data, usage = GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST) => {
       const buf = this.device.createBuffer({ size: data.byteLength, usage, mappedAtCreation: true });
       new data.constructor(buf.getMappedRange()).set(data);
       buf.unmap();
@@ -36304,8 +36963,24 @@ var ProceduralMeshObj = class extends Materials {
     this.normalBufferA = createBuffer(this.meshA.normals);
     this.normalBufferB = createBuffer(this.meshB.normals);
     this.uvBuffer = createBuffer(this.meshA.uvs);
+    const expectedColorLength = this.vertexCount * 4;
+    let vertexColors = this.vertexColors;
+    if (vertexColors && vertexColors.length !== expectedColorLength) {
+      throw new RangeError(`Procedural vertexColors must contain vertexCount * 4 values (expected ${expectedColorLength}, got ${vertexColors.length})`);
+    }
+    if (!vertexColors) {
+      vertexColors = new Float32Array(expectedColorLength);
+      vertexColors.fill(1);
+    }
+    this.vertexColorBuffer = createBuffer(vertexColors);
     this.indexCount = this.meshA.indices.length;
     this.indexBuffer = createBuffer(this.meshA.indices, GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST);
+    this._buffersReady = true;
+    if (this._pendingChunkUpload) {
+      const pending = this._pendingChunkUpload;
+      this._pendingChunkUpload = null;
+      this.updateTerrainChunkBuffers(pending);
+    }
     const dummyJoints = new Uint32Array(this.vertexCount * 4).fill(0);
     this.dummyJointsBuffer = createBuffer(dummyJoints);
     const dummyWeights = new Float32Array(this.vertexCount * 4);
@@ -36320,8 +36995,10 @@ var ProceduralMeshObj = class extends Materials {
       // uv
       { arrayStride: 3 * 4, attributes: [{ shaderLocation: 6, offset: 0, format: "float32x3" }] },
       // posB
-      { arrayStride: 3 * 4, attributes: [{ shaderLocation: 7, offset: 0, format: "float32x3" }] }
+      { arrayStride: 3 * 4, attributes: [{ shaderLocation: 7, offset: 0, format: "float32x3" }] },
       // normalB
+      { arrayStride: 4 * 4, attributes: [{ shaderLocation: 3, offset: 0, format: "float32x4" }] }
+      // vertex color
     ];
   }
   _setupUniforms() {
@@ -36407,7 +37084,8 @@ var ProceduralMeshObj = class extends Materials {
         // vertexAnim
         { binding: 3, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } },
         // morphBlend
-        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } }
+        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
+        { binding: 5, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform" } }
       ]
     });
     this.shadowBindGroupLayout = this.device.createBindGroupLayout({
@@ -36422,11 +37100,11 @@ var ProceduralMeshObj = class extends Materials {
         // morphBlend
       ]
     });
-    if (this.o_.physics.geometry === "Cloth") {
-      const maxClothParticles = 384;
+    if (this.o_.physics.geometry === "Cloth" || this.o_.physics.geometry === "SoftBody") {
+      const vertexCount = this.o_.physics.geometry === "SoftBody" ? Math.max(1, Math.ceil((this.o_.physics.vertices?.length || 0) / 3)) : 384;
       this.clothBuffer = this.device.createBuffer({
-        label: "Cloth Physics Storage Buffer",
-        size: maxClothParticles * 4 * Float32Array.BYTES_PER_ELEMENT,
+        label: this.o_.physics.geometry === "SoftBody" ? "SoftBody Physics Storage Buffer" : "Cloth Physics Storage Buffer",
+        size: vertexCount * 4 * Float32Array.BYTES_PER_ELEMENT,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
       });
     } else {
@@ -36437,12 +37115,13 @@ var ProceduralMeshObj = class extends Materials {
       clothBuffer: this.clothBuffer,
       enableCloth: (startIndex = 0) => {
         this.vertexAnim.active = true;
-        this.vertexAnimParams[1] |= VERTEX_ANIM_FLAGS.CLOTH;
+        const physicsFlag = this.o_.physics.geometry === "SoftBody" ? VERTEX_ANIM_FLAGS.SOFT_BODY : VERTEX_ANIM_FLAGS.CLOTH;
+        this.vertexAnimParams[1] |= physicsFlag;
         this.vertexAnimParams[28] = startIndex;
         this.updateVertexAnimBuffer();
       },
       disableCloth: () => {
-        this.vertexAnimParams[1] &= ~VERTEX_ANIM_FLAGS.CLOTH;
+        this.vertexAnimParams[1] &= ~(VERTEX_ANIM_FLAGS.CLOTH | VERTEX_ANIM_FLAGS.SOFT_BODY);
         this.vertexAnim.clothBuffer = null;
         this.updateVertexAnimBuffer();
       },
@@ -36569,12 +37248,14 @@ var ProceduralMeshObj = class extends Materials {
       size: 8,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
+    this.device.queue.writeBuffer(this.uvScaleBuffer, 0, new Float32Array([1, 1]));
     const entries = [
       { binding: 0, resource: { buffer: this.modelUniformBuffer } },
       { binding: 1, resource: { buffer: this.bonesBuffer } },
       { binding: 2, resource: { buffer: this.vertexAnimBuffer } },
       { binding: 3, resource: { buffer: this.morphBlendBuffer } },
-      { binding: 4, resource: { buffer: this.vertexAnim.clothBuffer, offset: 0, size: this.vertexAnim.clothBuffer.size } }
+      { binding: 4, resource: { buffer: this.vertexAnim.clothBuffer, offset: 0, size: this.vertexAnim.clothBuffer.size } },
+      { binding: 5, resource: { buffer: this.uvScaleBuffer } }
     ];
     this.modelBindGroup = this.device.createBindGroup({
       label: "modelBindGroup mesh",
@@ -36590,9 +37271,9 @@ var ProceduralMeshObj = class extends Materials {
   setupPipeline() {
     const pm = PipelineManager.get();
     const vertexCode = this.vertexWGSL ? this.vertexWGSL : vertexMorphWGSL();
-    const fragmentCode = this.fragmentWGSL ? this.fragmentWGSL : this.isVideo == true ? fragmentVideoWGSL() : this.getMaterial();
+    const fragmentCode = this.fragmentWGSL ? this.fragmentWGSL : this.isVideo == true ? fragmentVideoWGSL() : this.vertexColorsEnabled && this.vertexColors && !this.vertexWGSL ? fragmentWGSLWithVertexColors() : this.getMaterial();
     const vertexId = this.vertexWGSL ? "custom_proc" : "proc_morph";
-    const fragmentId = this.fragmentWGSL ? "custom_frag" : this.isVideo == true ? "video" : this.material.type;
+    const fragmentId = this.fragmentWGSL ? "custom_frag" : this.isVideo == true ? "video" : this.vertexColorsEnabled && this.vertexColors && !this.vertexWGSL ? `${this.material.type}_vertex_color` : this.material.type;
     const isMirror = this.material.type === "mirror";
     const isWater = this.material.type === "water";
     const isNormalMap = this.material.type === "normalmap";
@@ -36701,6 +37382,17 @@ var ProceduralMeshObj = class extends Materials {
     });
     dispatchEvent(this.buildPipelineBucketsEvent);
   }
+  setUVScale(x2, y2 = x2) {
+    if (!this.uvScaleBuffer || typeof this.uvScaleBuffer.destroy !== "function") {
+      this.uvScaleBuffer = this.device.createBuffer({
+        label: "Procedural Mesh UV Scale",
+        size: 8,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+      });
+      this.device.queue.writeBuffer(this.uvScaleBuffer, 0, new Float32Array([1, 1]));
+    }
+    this.device.queue.writeBuffer(this.uvScaleBuffer, 0, new Float32Array([x2, y2]));
+  }
   setMorphBlend(t2) {
     this.morphBlend = Math.max(0, Math.min(1, t2));
     if (this.morphBlendBuffer) {
@@ -36768,6 +37460,7 @@ var ProceduralMeshObj = class extends Materials {
     this.normalBufferA?.destroy();
     this.normalBufferB?.destroy();
     this.uvBuffer?.destroy();
+    this.vertexColorBuffer?.destroy();
     this.indexBuffer?.destroy();
     this._setupBuffers();
     this.setMorphBlend(0);
@@ -36813,6 +37506,47 @@ var ProceduralMeshObj = class extends Materials {
     const modelMatrix = this.getModelMatrix(this.position, this.useScale);
     this.device.queue.writeBuffer(this.modelUniformBuffer, 0, modelMatrix.buffer, modelMatrix.byteOffset, modelMatrix.byteLength);
   }
+  updateTerrainChunkBuffers(payload) {
+    if (!payload) return;
+    if (payload.centerX !== void 0 && payload.centerZ !== void 0) {
+      const cy = payload.centerY ?? 0;
+      this.position.setPosition(payload.centerX, cy, payload.centerZ);
+      if (this._modelMatrix) {
+        mat4Impl.identity(this._modelMatrix);
+        this._modelMatrix[12] = payload.centerX;
+        this._modelMatrix[13] = cy;
+        this._modelMatrix[14] = payload.centerZ;
+        this.modelMatrix = this._modelMatrix;
+      }
+    }
+    if (payload.boundingRadius !== void 0) {
+      this.boundingSphere = { center: [0, payload.cullCenterOffsetY ?? 0, 0], radius: payload.boundingRadius };
+    }
+    if (payload.cullCenterOffsetY !== void 0) {
+      this._cullCenterOffsetY = payload.cullCenterOffsetY;
+    }
+    if (!this._buffersReady || !this.vertexBufferA) {
+      this._pendingChunkUpload = payload;
+      return;
+    }
+    if (payload.vertices) {
+      this.device.queue.writeBuffer(this.vertexBufferA, 0, payload.vertices);
+      this.device.queue.writeBuffer(this.vertexBufferB, 0, payload.vertices);
+      if (this.meshA) this.meshA.vertices = payload.vertices;
+    }
+    if (payload.normals) {
+      this.device.queue.writeBuffer(this.normalBufferA, 0, payload.normals);
+      this.device.queue.writeBuffer(this.normalBufferB, 0, payload.normals);
+      if (this.meshA) this.meshA.normals = payload.normals;
+    }
+    if (payload.vertexColors) {
+      this.device.queue.writeBuffer(this.vertexColorBuffer, 0, payload.vertexColors);
+      this.vertexColors = payload.vertexColors;
+    }
+    if (this.modelUniformBuffer) {
+      this.updateModelUniformBuffer();
+    }
+  }
   updateTime(time) {
     this.time += time * this.deltaTimeAdapter;
     this.vertexAnimParams[0] = this.time;
@@ -36824,6 +37558,7 @@ var ProceduralMeshObj = class extends Materials {
     pass.setVertexBuffer(2, this.uvBuffer);
     pass.setVertexBuffer(3, this.vertexBufferB);
     pass.setVertexBuffer(4, this.normalBufferB);
+    pass.setVertexBuffer(5, this.vertexColorBuffer);
     pass.setIndexBuffer(this.indexBuffer, "uint16");
     pass.drawIndexed(this.indexCount);
   }
@@ -36833,6 +37568,7 @@ var ProceduralMeshObj = class extends Materials {
     pass.setVertexBuffer(2, this.uvBuffer);
     pass.setVertexBuffer(3, this.vertexBufferB);
     pass.setVertexBuffer(4, this.normalBufferB);
+    pass.setVertexBuffer(5, this.vertexColorBuffer);
     pass.setIndexBuffer(this.indexBuffer, "uint16");
     pass.drawIndexedIndirect(indirectBuffer, indirectOffset);
   };
@@ -36842,6 +37578,7 @@ var ProceduralMeshObj = class extends Materials {
     shadowPass.setVertexBuffer(2, this.uvBuffer);
     shadowPass.setVertexBuffer(3, this.vertexBufferB);
     shadowPass.setVertexBuffer(4, this.normalBufferB);
+    shadowPass.setVertexBuffer(5, this.vertexColorBuffer);
     shadowPass.setIndexBuffer(this.indexBuffer, "uint16");
     shadowPass.drawIndexed(this.indexCount);
   }
@@ -38117,9 +38854,25 @@ var TextureCache = class {
     return promise;
   }
   async #load(path2, format) {
-    const response = await fetch(path2);
-    const blob = await response.blob();
-    const imageBitmap = await createImageBitmap(blob);
+    let imageBitmap;
+    try {
+      const response = await fetch(path2);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      imageBitmap = await createImageBitmap(blob);
+    } catch (err) {
+      console.warn(`Texture decode failed for ${path2}, using fallback:`, err);
+      const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(64, 64) : document.createElement("canvas");
+      cv.width = 64;
+      cv.height = 64;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#3a4454";
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = "#5c6b82";
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillRect(32, 32, 32, 32);
+      imageBitmap = await createImageBitmap(cv);
+    }
     const texture = this.device.createTexture({
       size: [imageBitmap.width, imageBitmap.height, 1],
       format,
@@ -38140,9 +38893,26 @@ var TextureCache = class {
     return { texture, sampler };
   }
   async #loadEnvMap(path2) {
-    const response = await fetch(path2);
-    const blob = await response.blob();
-    const imageBitmap = await createImageBitmap(blob);
+    let imageBitmap;
+    try {
+      const response = await fetch(path2);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      imageBitmap = await createImageBitmap(blob);
+    } catch (err) {
+      console.warn(`EnvMap decode failed for ${path2}, using fallback:`, err);
+      const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(256, 128) : document.createElement("canvas");
+      cv.width = 256;
+      cv.height = 128;
+      const ctx = cv.getContext("2d");
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, "#2c5282");
+      grad.addColorStop(0.5, "#63b3ed");
+      grad.addColorStop(1, "#1a202c");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 128);
+      imageBitmap = await createImageBitmap(cv);
+    }
     const width = imageBitmap.width;
     const height = imageBitmap.height;
     const mipLevelCount = 1;
@@ -38764,7 +39534,7 @@ var cullingPass = function() {
   const now2 = performance.now();
   this.now = now2 * 1e-3;
   this.lastFrameMS = this.now;
-  this.autoUpdate.forEach((_) => _.update());
+  this.autoUpdate.forEach((_) => _.update(this.now));
   requestAnimationFrame(this.frame);
   try {
     let commandEncoder = this.device.createCommandEncoder();
@@ -38837,8 +39607,8 @@ var cullingPass = function() {
           l = mesh.materialBindGroup;
         }
         pass.setBindGroup(2, mesh.modelBindGroup);
-        if (mesh.material.type === "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-        if (mesh.material.type === "water") pass.setBindGroup(3, mesh.waterBindGroup);
+        if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
         mesh.drawElements(pass);
       }
     }
@@ -38848,8 +39618,8 @@ var cullingPass = function() {
         if (mesh.isVideo && !mesh.videoFrameReady) continue;
         pass.setBindGroup(1, mesh.materialBindGroup);
         pass.setBindGroup(2, mesh.modelBindGroup);
-        if (mesh.material.type === "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-        if (mesh.material.type === "water") pass.setBindGroup(3, mesh.waterBindGroup);
+        if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
         mesh.drawElements(pass);
       }
     }
@@ -38904,13 +39674,19 @@ var cullingPass = function() {
       this._lastCanvasTex = canvasTexture;
       this._canvasView = canvasTexture.createView();
     }
-    if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this.bloomOutputTex.createView());
+    if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this._bloomOutputView);
     this.finalPS.colorAttachments[0].view = this._canvasView;
-    pass = commandEncoder.beginRenderPass(this.finalPS);
-    pass.setPipeline(this.presentPipeline);
-    pass.setBindGroup(0, this._activeBindGroup);
-    pass.draw(6);
-    pass.end();
+    if (this.fxaaPass.enabled === true) {
+      const hdrView = this.bloomPass.enabled ? this._bloomOutputView : this.sceneTextureView;
+      const ssrView = this.ssrPass.enabled ? this.ssrPass.ssrOutputView : this._dummySSRView;
+      this.fxaaPass.render(commandEncoder, hdrView, ssrView, this._canvasView);
+    } else {
+      pass = commandEncoder.beginRenderPass(this.finalPS);
+      pass.setPipeline(this.presentPipeline);
+      pass.setBindGroup(0, this._activeBindGroup);
+      pass.draw(6);
+      pass.end();
+    }
     this.submitQueue[0] = commandEncoder.finish();
     this.device.queue.submit(this.submitQueue);
     this.submitQueue[0] = null;
@@ -38925,7 +39701,7 @@ var noShadowPass = function() {
   const now2 = performance.now();
   this.now = now2 * 1e-3;
   this.lastFrameMS = this.now;
-  this.autoUpdate.forEach((_) => _.update());
+  this.autoUpdate.forEach((_) => _.update(this.now));
   requestAnimationFrame(this.frame);
   try {
     let commandEncoder = this.device.createCommandEncoder();
@@ -38965,8 +39741,8 @@ var noShadowPass = function() {
           l = mesh.materialBindGroup;
         }
         pass.setBindGroup(2, mesh.modelBindGroup);
-        if (mesh.material.type === "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-        if (mesh.material.type === "water") pass.setBindGroup(3, mesh.waterBindGroup);
+        if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
         mesh.drawElements(pass);
       }
     }
@@ -38976,8 +39752,8 @@ var noShadowPass = function() {
         if (mesh.isVideo && !mesh.videoFrameReady) continue;
         pass.setBindGroup(1, mesh.materialBindGroup);
         pass.setBindGroup(2, mesh.modelBindGroup);
-        if (mesh.material.type === "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-        if (mesh.material.type === "water") pass.setBindGroup(3, mesh.waterBindGroup);
+        if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
         mesh.drawElements(pass);
       }
     }
@@ -39032,13 +39808,19 @@ var noShadowPass = function() {
       this._lastCanvasTex = canvasTexture;
       this._canvasView = canvasTexture.createView();
     }
-    if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this.bloomOutputTex.createView());
+    if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this._bloomOutputView);
     this.finalPS.colorAttachments[0].view = this._canvasView;
-    pass = commandEncoder.beginRenderPass(this.finalPS);
-    pass.setPipeline(this.presentPipeline);
-    pass.setBindGroup(0, this._activeBindGroup);
-    pass.draw(6);
-    pass.end();
+    if (this.fxaaPass.enabled === true) {
+      const hdrView = this.bloomPass.enabled ? this._bloomOutputView : this.sceneTextureView;
+      const ssrView = this.ssrPass.enabled ? this.ssrPass.ssrOutputView : this._dummySSRView;
+      this.fxaaPass.render(commandEncoder, hdrView, ssrView, this._canvasView);
+    } else {
+      pass = commandEncoder.beginRenderPass(this.finalPS);
+      pass.setPipeline(this.presentPipeline);
+      pass.setBindGroup(0, this._activeBindGroup);
+      pass.draw(6);
+      pass.end();
+    }
     this.submitQueue[0] = commandEncoder.finish();
     this.device.queue.submit(this.submitQueue);
     this.submitQueue[0] = null;
@@ -39109,9 +39891,122 @@ var nanoPass = function() {
 };
 
 // src/engine/physics/bridge.js
+function calculateSoftBodyNormals(positions, indices, vertexCount, fallbackNormals, normals, v2n, nodeAcc) {
+  normals = normals || new Float32Array(vertexCount * 3);
+  normals.fill(0);
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+    if (ia >= vertexCount || ib >= vertexCount || ic >= vertexCount) continue;
+    const ax = positions[ia * 4], ay = positions[ia * 4 + 1], az = positions[ia * 4 + 2];
+    const bx = positions[ib * 4], by = positions[ib * 4 + 1], bz = positions[ib * 4 + 2];
+    const cx = positions[ic * 4], cy = positions[ic * 4 + 1], cz = positions[ic * 4 + 2];
+    const abx = bx - ax, aby = by - ay, abz = bz - az;
+    const acx = cx - ax, acy = cy - ay, acz = cz - az;
+    const nx = aby * acz - abz * acy;
+    const ny = abz * acx - abx * acz;
+    const nz = abx * acy - aby * acx;
+    normals[ia * 3] += nx;
+    normals[ia * 3 + 1] += ny;
+    normals[ia * 3 + 2] += nz;
+    normals[ib * 3] += nx;
+    normals[ib * 3 + 1] += ny;
+    normals[ib * 3 + 2] += nz;
+    normals[ic * 3] += nx;
+    normals[ic * 3 + 1] += ny;
+    normals[ic * 3 + 2] += nz;
+  }
+  if (v2n && nodeAcc) {
+    nodeAcc.fill(0);
+    for (let i = 0; i < vertexCount; i++) {
+      const n2 = v2n[i] * 3, o2 = i * 3;
+      nodeAcc[n2] += normals[o2];
+      nodeAcc[n2 + 1] += normals[o2 + 1];
+      nodeAcc[n2 + 2] += normals[o2 + 2];
+    }
+    for (let i = 0; i < vertexCount; i++) {
+      const n2 = v2n[i] * 3, o2 = i * 3;
+      normals[o2] = nodeAcc[n2];
+      normals[o2 + 1] = nodeAcc[n2 + 1];
+      normals[o2 + 2] = nodeAcc[n2 + 2];
+    }
+  }
+  for (let i = 0; i < vertexCount; i++) {
+    const o2 = i * 3;
+    const len2 = Math.hypot(normals[o2], normals[o2 + 1], normals[o2 + 2]);
+    if (len2 > 1e-10) {
+      normals[o2] /= len2;
+      normals[o2 + 1] /= len2;
+      normals[o2 + 2] /= len2;
+    } else if (fallbackNormals && fallbackNormals.length >= o2 + 3) {
+      normals[o2] = fallbackNormals[o2];
+      normals[o2 + 1] = fallbackNormals[o2 + 1];
+      normals[o2 + 2] = fallbackNormals[o2 + 2];
+    } else {
+      normals[o2] = 0;
+      normals[o2 + 1] = 1;
+      normals[o2 + 2] = 0;
+    }
+  }
+  return normals;
+}
+function updateSoftBodyNormals(meta, positions, vertexCount, v2n) {
+  const normalBuffer = meta.mesh.vertexNormalsBuffer;
+  const indices = meta.mesh.mesh?.indices;
+  if (!normalBuffer || !indices?.length) return;
+  if (!meta._normalScratch || meta._normalScratch.length !== vertexCount * 3) {
+    meta._normalScratch = new Float32Array(vertexCount * 3);
+  }
+  if (v2n && !meta._nodeAcc) {
+    let maxNode = 0;
+    for (let k = 0; k < v2n.length; k++) if (v2n[k] > maxNode) maxNode = v2n[k];
+    meta._nodeAcc = new Float32Array((maxNode + 1) * 3);
+  }
+  calculateSoftBodyNormals(
+    positions,
+    indices,
+    vertexCount,
+    meta.mesh.mesh?.vertexNormals,
+    meta._normalScratch,
+    v2n,
+    meta._nodeAcc
+  );
+  app.device.queue.writeBuffer(normalBuffer, 0, meta._normalScratch);
+}
+function updateCannonSoftBodyNormals(meta, positions, vertexCount, v2n) {
+  meta._normalUpdateFrame = (meta._normalUpdateFrame || 0) + 1;
+  if (meta._normalUpdateFrame & 1) {
+    updateSoftBodyNormals(meta, positions, vertexCount, v2n);
+  }
+}
+function uploadClothPackets(packets, clothMap, softBodyNormalUpdater) {
+  if (!packets?.length) return;
+  const device2 = app.device;
+  for (let p = 0; p < packets.length; p++) {
+    const packet = packets[p];
+    const meta = clothMap.get(packet.startIndex);
+    const buf = meta?.mesh?.vertexAnim?.clothBuffer;
+    if (!buf) continue;
+    const src = packet.positions, v2n = meta.v2n;
+    if (meta.isSoftBody) meta.positions = src;
+    const n2 = v2n ? v2n.length : meta.count;
+    if (!meta._scratch || meta._scratch.length !== n2 * 4) meta._scratch = new Float32Array(n2 * 4);
+    const dst = meta._scratch;
+    const o2 = meta.off;
+    for (let i = 0; i < n2; i++) {
+      const s = (v2n ? v2n[i] : i) * 3;
+      const d = i * 4;
+      dst[d] = src[s] + (o2 ? o2[i * 3] : 0);
+      dst[d + 1] = src[s + 1] + (o2 ? o2[i * 3 + 1] : 0);
+      dst[d + 2] = src[s + 2] + (o2 ? o2[i * 3 + 2] : 0);
+    }
+    device2.queue.writeBuffer(buf, 0, dst);
+    if (meta.isSoftBody) softBodyNormalUpdater(meta, dst, n2, v2n);
+  }
+}
 var PhysicsBridge = class {
   constructor(workerUrl) {
     this._worker = null;
+    this._softBodyNormalUpdater = updateSoftBodyNormals;
     const isModule = workerUrl.indexOf("ammo") === -1 && workerUrl.indexOf("matter") === -1;
     const needsBlobBridge = new URL(workerUrl, location.href).origin !== location.origin;
     if (needsBlobBridge) {
@@ -39148,6 +40043,7 @@ var PhysicsBridge = class {
     this.collisionRemoved = (e) => {
     };
     this.tempRot = mat4Impl.create();
+    this._quatScratch = new Float32Array(4);
     this._paused = false;
     this.updates = [];
     this._kinematicIdx = new Uint16Array(1024);
@@ -39155,6 +40051,13 @@ var PhysicsBridge = class {
     this._kinematicCount = 0;
     this.c = 0;
     this._clothMap = /* @__PURE__ */ new Map();
+  }
+  get _PHYSICS_DRIVE() {
+    return this._physicsDrive;
+  }
+  set _PHYSICS_DRIVE(value) {
+    this._physicsDrive = value;
+    this._softBodyNormalUpdater = value === "CANNON" ? updateCannonSoftBodyNormals : updateSoftBodyNormals;
   }
   getBodyByName(name2) {
     for (const [idx, meObj] of this._bodyIndexMap) if (meObj.name === name2) return idx;
@@ -39169,14 +40072,13 @@ var PhysicsBridge = class {
     }
     this._queue = [];
     setTimeout(() => {
+      console.log("DISPATC");
       dispatchEvent(new CustomEvent("PhysicsReady", {}));
       setTimeout(() => {
         if (app.mainRenderBundle.length == 0) {
-          setTimeout(() => {
-            dispatchEvent(new CustomEvent("PhysicsReady", {}));
-          }, 750);
+          dispatchEvent(new CustomEvent("PhysicsReady", {}));
         }
-      }, 200);
+      }, 600);
     }, 450);
   }
   addPhysics(MEObject, pOptions) {
@@ -39186,54 +40088,27 @@ var PhysicsBridge = class {
     }
     this._doAddPhysics(MEObject, pOptions);
   }
-  // _doAddPhysics(MEObject, pOptions) {
-  //   MEObject.isKinematic = pOptions.state === 4;
-  //   this._send('addBody', {pOptions}).then((startIndex) => {
-  //     // Check if this specific body option was a Cloth
-  //     if(pOptions.geometry === 'Cloth') {
-  //       console.log("addBody cloth startIndex:", startIndex);
-  //       // nx: 15, // Must match your OBJ's width subdivisions + 1 (or match total vertex math)
-  //       // ny: 23, // Must match your OBJ's height subdivisions + 1
-  //       const nx = pOptions.nx || 15;
-  //       const ny = pOptions.ny || 23;
-  //       const count = (nx + 1) * (ny + 1);
-  //       if(!this._clothMap) this._clothMap = new Map();
-  //       this._clothMap.set(startIndex, {
-  //         mesh: MEObject,
-  //         startIndex: startIndex,
-  //         nx: nx,
-  //         ny: ny,
-  //         count: count
-  //       });
-  //       console.log("Cloth registered successfully:", {startIndex, nx, ny, count});
-  //     } else {
-  //       // Regular rigid body
-  //       this._bodyIndexMap.set(startIndex, MEObject);
-  //     }
-  //   });
-  // }
   _doAddPhysics(MEObject, pOptions) {
     MEObject.isKinematic = pOptions.state === 4;
     this._send("addBody", { pOptions }).then((response) => {
       const startIndex = typeof response === "object" ? response.idx : response;
+      if (startIndex === void 0 || startIndex < 0) return;
+      if (pOptions.geometry === "SoftBody") {
+        this._clothMap.set(startIndex, {
+          mesh: MEObject,
+          startIndex,
+          count: response?.count ?? 0,
+          v2n: response?.vertexToNode || null,
+          off: response?.vertexOffsets || null,
+          isSoftBody: true
+        });
+        return;
+      }
       if (pOptions.geometry === "Cloth") {
         const nx = response?.nx ?? pOptions.nx ?? 10;
         const ny = response?.ny ?? pOptions.ny ?? 10;
         const count = response?.count ?? (nx + 1) * (ny + 1);
-        this._clothMap.set(startIndex, {
-          mesh: MEObject,
-          startIndex,
-          nx,
-          ny,
-          count
-        });
-        console.log(
-          "[CLOTH REGISTERED]",
-          startIndex,
-          nx,
-          ny,
-          count
-        );
+        this._clothMap.set(startIndex, { mesh: MEObject, startIndex, nx, ny, count });
         return;
       }
       this._bodyIndexMap.set(startIndex, MEObject);
@@ -39261,16 +40136,21 @@ var PhysicsBridge = class {
     this._worker.postMessage({ cmd: "setKinematicRotation", idx, x: x2, y: y2, z, w });
   }
   setKinematicTransform(idx, x2, y2, z = 0) {
-    let count = 0;
-    for (const [idx_, meObj] of this._bodyIndexMap) {
-      if (!meObj.isKinematic && idx_ !== idx) continue;
-      meObj.position.setPosition(x2, y2, z);
-      count++;
+    const meObj = this._bodyIndexMap.get(idx);
+    if (meObj?.position?.setPosition) meObj.position.setPosition(x2, y2, z, false);
+    if (idx === void 0 || idx < 0) return;
+    this._worker.postMessage({ cmd: "setKinematicTransform", count: 1, idx, x: x2, y: y2, z });
+  }
+  setKinematicPose(idx, x2, y2, z, qx, qy, qz, qw = 1) {
+    const meObj = this._bodyIndexMap.get(idx);
+    if (meObj?.position?.setPosition) meObj.position.setPosition(x2, y2, z, false);
+    if (idx === void 0 || idx < 0) return;
+    if (this._physicsDrive === "AMMO" || this._physicsDrive === "CANNON") {
+      this._worker.postMessage({ cmd: "setKinematicPose", idx, x: x2, y: y2, z, qx, qy, qz, qw });
+      return;
     }
-    this._kinematicCount = count;
-    if (count > 0) {
-      this._worker.postMessage({ cmd: "setKinematicTransform", count, idx, x: x2, y: y2, z });
-    }
+    this._worker.postMessage({ cmd: "setKinematicTransform", count: 1, idx, x: x2, y: y2, z });
+    this._worker.postMessage({ cmd: "setKinematicRotation", idx, x: qx, y: qy, z: qz, w: qw });
   }
   updatePhysics() {
     this._worker.postMessage({ cmd: "step" });
@@ -39335,11 +40215,15 @@ var PhysicsBridge = class {
     this._worker.postMessage({ cmd: "deactivate", idx });
   }
   switchToKinematic(idx) {
-    if (idx === void 0) return;
+    if (idx === void 0 || idx < 0 || !this._bodyIndexMap.has(idx)) return;
+    const meObj = this._bodyIndexMap.get(idx);
+    if (meObj) meObj.isKinematic = true;
     this._worker.postMessage({ cmd: "switchToKinematic", idx });
   }
   switchToDinamic(idx) {
-    if (idx === void 0) return;
+    if (idx === void 0 || idx < 0 || !this._bodyIndexMap.has(idx)) return;
+    const meObj = this._bodyIndexMap.get(idx);
+    if (meObj) meObj.isKinematic = false;
     this._worker.postMessage({ cmd: "switchToDinamic", idx });
   }
   setSleepingThresholds(idx, linear, angular) {
@@ -39373,6 +40257,83 @@ var PhysicsBridge = class {
     if (constraintIdx === void 0) return;
     this._worker.postMessage({ cmd: "enableAngularMotor", constraintIdx, enable, targetVelocity, maxMotorImpulse });
   }
+  // Heightfield terrain for Ammo, Cannon, and Jolt. heightData is a row-major Float32Array (rows * columns).
+  // The selected physics worker owns the native heightfield shape for its lifetime.
+  addHeightfield({ heightData, columns, rows, elementSize = 1, position = { x: 0, y: 0, z: 0 }, minHeight, maxHeight, friction = 1, name: name2 = "heightfield" } = {}) {
+    if (!(heightData instanceof Float32Array)) throw new TypeError("heightData must be a Float32Array");
+    if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 2 || rows < 2) {
+      throw new RangeError("Heightfield columns and rows must both be integers >= 2");
+    }
+    if (heightData.length !== columns * rows) {
+      throw new RangeError(`heightData length must equal columns * rows (${columns * rows})`);
+    }
+    if (!Number.isFinite(elementSize) || elementSize <= 0) throw new RangeError("elementSize must be > 0");
+    return this._send("addBody", {
+      pOptions: {
+        geometry: "Heightfield",
+        heightData,
+        columns,
+        rows,
+        elementSize,
+        position,
+        minHeight,
+        maxHeight,
+        friction,
+        mass: 0,
+        name: name2
+      }
+    }).then((idx) => idx);
+  }
+  replaceHeightfield(idx, { heightData, columns, rows, elementSize = 1, position = { x: 0, y: 0, z: 0 }, minHeight, maxHeight, friction = 1, name: name2 = "heightfield" } = {}) {
+    if (!Number.isInteger(idx) || idx < 0) return Promise.resolve(-1);
+    if (!(heightData instanceof Float32Array)) throw new TypeError("heightData must be a Float32Array");
+    return this._send("replaceHeightfield", {
+      idx,
+      pOptions: {
+        geometry: "Heightfield",
+        heightData,
+        columns,
+        rows,
+        elementSize,
+        position,
+        minHeight,
+        maxHeight,
+        friction,
+        mass: 0,
+        name: name2
+      }
+    });
+  }
+  // Ammo, Cannon, and Jolt vehicles register chassis and wheel snapshot slots here.
+  addVehicle(chassisObj, wheelObjs, pOptions) {
+    return this._send("addVehicle", { pOptions }).then(({ idx, vid, wheelStart }) => {
+      for (const [i, obj2] of [[idx, chassisObj], ...wheelObjs.map((w, k) => [wheelStart + k, w])]) {
+        obj2.isKinematic = false;
+        obj2.itIsPhysicsBody = true;
+        this._bodyIndexMap.set(i, obj2);
+      }
+      return vid;
+    });
+  }
+  vehicleControl(vid, engine, steering, brake = 0) {
+    this._worker.postMessage({ cmd: "vehicleControl", vid, engine, steering, brake });
+  }
+  resetVehicle(vid, position, yawDeg = 180) {
+    this._worker.postMessage({ cmd: "resetVehicle", vid, position, yawDeg });
+  }
+  applyVehicleBoost(vid, ix, iy, iz, maxSpeed = 62) {
+    this._worker.postMessage({ cmd: "applyVehicleBoost", vid, ix, iy, iz, maxSpeed });
+  }
+  addStaticBody(pOptions) {
+    return this._send("addBody", { pOptions: { ...pOptions, mass: 0 } }).then((res) => typeof res === "object" ? res.idx : res);
+  }
+  setStaticTransform(idx, x2, y2, z, yawDeg = 0) {
+    if (!Number.isInteger(idx) || idx < 0) return;
+    this._worker.postMessage({ cmd: "setStaticTransform", idx, x: x2, y: y2, z, yawDeg });
+  }
+  getVehicleSpeed(vid) {
+    return this._send("getVehicleSpeed", { vid });
+  }
   getPosition(idx) {
     return this._send("getPosition", { idx });
   }
@@ -39403,11 +40364,28 @@ var PhysicsBridge = class {
   isSleeping(idx) {
     return this._send("isSleeping", { idx });
   }
+  getBodyState(idx) {
+    if (idx === void 0 || idx < 0) return Promise.resolve(null);
+    return this._send("getBodyState", { idx });
+  }
   setKinematicInterpolate(idx, targetX, targetY, targetZ = 0, lerpFactor) {
     this._worker.postMessage({ cmd: "setKinematicInterpolate", idx, targetX, targetY, targetZ, lerpFactor });
   }
   createSphereBoundary(idxs, pos2 = { x: 0, y: 0, z: 0 }, radius = 20) {
     this._worker.postMessage({ cmd: "createSphereBoundary", idxs, pos: pos2, radius });
+  }
+  applyClothForce(startIndex, x2, y2, z) {
+    this._worker.postMessage({ cmd: "applyClothForce", startIndex, x: x2, y: y2, z });
+  }
+  getSoftBodyIndex(name2) {
+    for (const [idx, meta] of this._clothMap) {
+      if (meta.isSoftBody && meta.mesh?.name === name2) return idx;
+    }
+    return -1;
+  }
+  getSoftBodySnapshot(startIndex) {
+    const meta = this._clothMap.get(startIndex);
+    return meta?.isSoftBody ? meta.positions || null : null;
   }
   _syncToObjects() {
     const snap = this._snapshot;
@@ -39416,36 +40394,25 @@ var PhysicsBridge = class {
     for (const [idx, meObj] of this._bodyIndexMap) {
       if (!meObj.modelMatrix) continue;
       const b = idx * STRIDE;
-      const pos2 = snap.subarray(b, b + 3);
-      const quat = snap.subarray(b + 3, b + 7);
+      const x2 = snap[b], y2 = snap[b + 1], z = snap[b + 2];
+      const quat = this._quatScratch;
+      quat[0] = snap[b + 3];
+      quat[1] = snap[b + 4];
+      quat[2] = snap[b + 5];
+      quat[3] = snap[b + 6];
       mat4Impl.fromQuat(quat, meObj.modelMatrix);
-      meObj.modelMatrix[12] = pos2[0];
-      meObj.modelMatrix[13] = pos2[1];
-      meObj.modelMatrix[14] = pos2[2];
+      meObj.modelMatrix[12] = x2;
+      meObj.modelMatrix[13] = y2;
+      meObj.modelMatrix[14] = z;
       mat4Impl.scale(meObj.modelMatrix, meObj.scale, meObj.modelMatrix);
       meObj.modelMatrix[15] = 1;
       meObj.position.inMove = true;
-      meObj.position.x = pos2[0];
-      meObj.position.y = pos2[1];
-      meObj.position.z = pos2[2];
-    }
-    if (this._clothMap) {
-      for (const [startIndex, clothData] of this._clothMap) {
-        const meObj = clothData.mesh;
-        const count = clothData.count;
-        try {
-          const clothPositions = new Float32Array(count * 4);
-          for (let i = 0; i < count; i++) {
-            const base = (startIndex + i) * STRIDE;
-            clothPositions[i * 4 + 0] = snap[base + 0];
-            clothPositions[i * 4 + 1] = snap[base + 1];
-            clothPositions[i * 4 + 2] = snap[base + 2];
-            clothPositions[i * 4 + 3] = 0;
-          }
-          app.device.queue.writeBuffer(meObj.vertexAnim.clothBuffer, 0, clothPositions);
-        } catch (err) {
-        }
-      }
+      meObj.position.x = x2;
+      meObj.position.y = y2;
+      meObj.position.z = z;
+      meObj.position.targetX = x2;
+      meObj.position.targetY = y2;
+      meObj.position.targetZ = z;
     }
   }
   _send(cmd, extra = {}) {
@@ -39467,10 +40434,18 @@ var PhysicsBridge = class {
     switch (data.cmd) {
       case "ready":
       case "bodyAdded":
+        if (data.sab) this._snapshot = new Float32Array(data.sab, 4);
         const resolveFn = this._pending.get(data.id);
         if (resolveFn) {
           if (data.count && data.count > 1) {
-            resolveFn({ idx: data.idx, count: data.count, nx: data.nx, ny: data.ny });
+            resolveFn({
+              idx: data.idx,
+              count: data.count,
+              nx: data.nx,
+              ny: data.ny,
+              vertexToNode: data.vertexToNode,
+              vertexOffsets: data.vertexOffsets
+            });
           } else {
             resolveFn(data.idx);
           }
@@ -39479,23 +40454,8 @@ var PhysicsBridge = class {
         break;
       case "snapshot":
         this._snapshot = data.snap;
-        if (data.clothPackets) {
-          for (const packet of data.clothPackets) {
-            const clothMeta = this._clothMap.get(packet.startIndex);
-            if (clothMeta && clothMeta.mesh && clothMeta.mesh.vertexAnim?.clothBuffer) {
-              const count = clothMeta.count;
-              const src = packet.positions;
-              const clothPositions = new Float32Array(count * 4);
-              for (let i = 0; i < count; i++) {
-                clothPositions[i * 4 + 0] = src[i * 3 + 0];
-                clothPositions[i * 4 + 1] = src[i * 3 + 1];
-                clothPositions[i * 4 + 2] = src[i * 3 + 2];
-                clothPositions[i * 4 + 3] = 0;
-              }
-              app.device.queue.writeBuffer(clothMeta.mesh.vertexAnim.clothBuffer, 0, clothPositions);
-            }
-          }
-        }
+        uploadClothPackets(data.clothPackets, this._clothMap, this._softBodyNormalUpdater);
+        uploadClothPackets(data.softBodyPackets, this._clothMap, this._softBodyNormalUpdater);
         this._syncToObjects();
         break;
       case "collision":
@@ -39520,8 +40480,21 @@ var PhysicsBridge = class {
         this._pending.get(data.id)?.(data.idx);
         this._pending.delete(data.id);
         break;
+      case "heightfieldReplaced":
+        this._pending.get(data.id)?.(data.idx);
+        this._pending.delete(data.id);
+        break;
       case "getPosition":
         this._pending.get(data.id)?.(data.position);
+        this._pending.delete(data.id);
+        break;
+      case "vehicleAdded":
+        if (data.sab) this._snapshot = new Float32Array(data.sab, 4);
+        this._pending.get(data.id)?.(data);
+        this._pending.delete(data.id);
+        break;
+      case "getVehicleSpeed":
+        this._pending.get(data.id)?.(data.speed);
         this._pending.delete(data.id);
         break;
       case "getQuaternion":
@@ -39530,6 +40503,10 @@ var PhysicsBridge = class {
         break;
       case "getDiceFace":
         this._pending.get(data.id)?.(data.face);
+        this._pending.delete(data.id);
+        break;
+      case "getBodyState":
+        this._pending.get(data.id)?.(data.state || null);
         this._pending.delete(data.id);
         break;
       case "isSleeping":
@@ -39592,8 +40569,8 @@ var mobile1 = function() {
           l = mesh.materialBindGroup;
         }
         pass.setBindGroup(2, mesh.modelBindGroup);
-        if (mesh.material.type == "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-        if (mesh.material.type == "water") pass.setBindGroup(3, mesh.waterBindGroup);
+        if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
         mesh.drawElements(pass);
       }
     }
@@ -39611,7 +40588,8 @@ var mobile1 = function() {
       for (const mesh of meshes) {
         pass.setBindGroup(1, mesh.materialBindGroup);
         pass.setBindGroup(2, mesh.modelBindGroup);
-        if (mesh.material.type == "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+        if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
         mesh.drawElements(pass);
       }
     }
@@ -39926,14 +40904,14 @@ fn fs(in: VertOut) -> @location(0) vec4f {
 var SSRPass = class {
   constructor(device2, width, height, globalSceneUniformBuffer, mainDepthView) {
     this.device = device2;
-    this.width = width;
-    this.height = height;
-    this.mipCount = Math.floor(Math.log2(Math.max(width, height)));
+    this.width = Math.max(1, Math.floor(width) || 1);
+    this.height = Math.max(1, Math.floor(height) || 1);
+    this.mipCount = Math.max(1, Math.floor(Math.log2(Math.max(this.width, this.height))));
     this.enabled = true;
     this._globalSceneUniformBuffer = globalSceneUniformBuffer;
     this.ssrOutputTexture = device2.createTexture({
       label: "SSR out-tex",
-      size: [width, height],
+      size: [this.width, this.height],
       format: "rgba16float",
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
     });
@@ -40125,8 +41103,9 @@ var SSRPass = class {
   }
   _computeHZBMipParams() {
     this._hzbMipParams = [];
-    this._hzbWgX = new Uint32Array(this.mipCount - 1);
-    this._hzbWgY = new Uint32Array(this.mipCount - 1);
+    const mipLevels = Math.max(0, this.mipCount - 1);
+    this._hzbWgX = new Uint32Array(mipLevels);
+    this._hzbWgY = new Uint32Array(mipLevels);
     for (let mip = 1; mip < this.mipCount; mip++) {
       const dstW = Math.max(1, this.width >> mip);
       const dstH = Math.max(1, this.height >> mip);
@@ -40742,6 +41721,40 @@ var GPUCapabilities = class {
 };
 
 // src/engine/indirect-core.js
+function updateConservativeInstanceBounds(instanceData, instanceCount, stride, baseRadius, bounds) {
+  const firstOffset = 12;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  let maxScale = 0;
+  for (let i = 0; i < instanceCount; i++) {
+    const offset = i * stride;
+    const x2 = instanceData[offset + firstOffset];
+    const y2 = instanceData[offset + firstOffset + 1];
+    const z = instanceData[offset + firstOffset + 2];
+    minX = Math.min(minX, x2);
+    maxX = Math.max(maxX, x2);
+    minY = Math.min(minY, y2);
+    maxY = Math.max(maxY, y2);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+    maxScale = Math.max(
+      maxScale,
+      Math.hypot(instanceData[offset], instanceData[offset + 1], instanceData[offset + 2]),
+      Math.hypot(instanceData[offset + 4], instanceData[offset + 5], instanceData[offset + 6]),
+      Math.hypot(instanceData[offset + 8], instanceData[offset + 9], instanceData[offset + 10])
+    );
+  }
+  const center = bounds.center;
+  center[0] = (minX + maxX) * 0.5;
+  center[1] = (minY + maxY) * 0.5;
+  center[2] = (minZ + maxZ) * 0.5;
+  bounds.radius = Math.hypot(
+    (maxX - minX) * 0.5,
+    (maxY - minY) * 0.5,
+    (maxZ - minZ) * 0.5
+  ) + baseRadius * maxScale;
+  return bounds;
+}
 var ComputeCullingSystem = class {
   constructor(device2, gpuCapabilities, maxInstances = 4096) {
     this.device = device2;
@@ -40828,8 +41841,8 @@ struct DrawCommand {
 fn isInFrustum(pos: vec3f, radius: f32) -> bool {
   let viewPos = (params.viewMatrix * vec4f(pos, 1.0)).xyz;
   let clipPos = params.projMatrix * vec4f(viewPos, 1.0);
-  if(clipPos.w <= 0.0) {
-    return false;
+  if(clipPos.w <= radius) {
+    return true;
   }
   let ndc = clipPos.xyz / clipPos.w;
   let safeW = max(clipPos.w, 0.0001);
@@ -40841,9 +41854,9 @@ fn isInFrustum(pos: vec3f, radius: f32) -> bool {
          ndc.z >= -marginZ && ndc.z <= 1.0 + marginZ;
 }
 
-fn isInDistance(pos: vec3f) -> bool {
+fn isInDistance(pos: vec3f, radius: f32) -> bool {
   let dist = distance(pos, params.cameraPos);
-  return dist < params.maxDistance;
+  return dist - radius < params.maxDistance;
 }
 
 @compute @workgroup_size(128)
@@ -40856,7 +41869,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let position = inst.model[3].xyz;
   let radius = max(inst.colorMult.x, 0.0);
   let meshIdx = instanceMeshMap[idx];
-  if(isInFrustum(position, radius) && isInDistance(position)) {
+  if(isInFrustum(position, radius) && isInDistance(position, radius)) {
     let visIdx = atomicAdd(&visibleCounter, 1u);
     if(visIdx < arrayLength(&visibleIndices)) {visibleIndices[visIdx] = idx;}
   } else {
@@ -40986,8 +41999,8 @@ var IndirectRenderingManager = class {
 async function GPUIndirectDraws() {
   const now2 = performance.now();
   this.now = now2 * 1e-3;
-  const camera = this.getCamera();
   this.autoUpdate.forEach((_) => _.update(this.now));
+  const camera = this.getCamera();
   requestAnimationFrame(this.frame);
   try {
     let commandEncoder = this.device.createCommandEncoder();
@@ -40998,7 +42011,7 @@ async function GPUIndirectDraws() {
     if (camera._digital) {
       camera._applyDigitalMovement(this.now);
     }
-    if (camera._dirtyAngle) {
+    if (camera._dirtyAngle || camera._dirty) {
       camera.update();
       this.getTransformationMatrix(camera, now2);
     }
@@ -41057,29 +42070,14 @@ async function GPUIndirectDraws() {
       const instanceData = mesh.instanceData;
       const stride = mesh.floatsPerInstance || 20;
       if (instanceData && instanceCount >= 1 && instanceData.length >= instanceCount * stride) {
-        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-        for (let j = 0; j < instanceCount; j++) {
-          const o2 = j * stride + 12;
-          minX = Math.min(minX, instanceData[o2]);
-          maxX = Math.max(maxX, instanceData[o2]);
-          minY = Math.min(minY, instanceData[o2 + 1]);
-          maxY = Math.max(maxY, instanceData[o2 + 1]);
-          minZ = Math.min(minZ, instanceData[o2 + 2]);
-          maxZ = Math.max(maxZ, instanceData[o2 + 2]);
-        }
-        center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
-        radius = 0;
-        for (let j = 0; j < instanceCount; j++) {
-          const o2 = j * stride;
-          const dx = instanceData[o2 + 12] - center[0], dy = instanceData[o2 + 13] - center[1], dz = instanceData[o2 + 14] - center[2];
-          const sx = Math.hypot(instanceData[o2], instanceData[o2 + 1], instanceData[o2 + 2]);
-          const sy = Math.hypot(instanceData[o2 + 4], instanceData[o2 + 5], instanceData[o2 + 6]);
-          const sz = Math.hypot(instanceData[o2 + 8], instanceData[o2 + 9], instanceData[o2 + 10]);
-          radius = Math.max(radius, Math.hypot(dx, dy, dz) + (mesh.boundingSphere?.radius || 1) * Math.max(sx, sy, sz));
-        }
+        const bounds = mesh._indirectCullingBounds ??= { center: new Float32Array(3), radius: 0 };
+        updateConservativeInstanceBounds(instanceData, instanceCount, stride, mesh.boundingSphere?.radius || 1, bounds);
+        center = bounds.center;
+        radius = bounds.radius;
       } else {
         const matrix = mesh.modelMatrix || mesh._modelMatrix;
-        center = matrix ? [matrix[12], matrix[13], matrix[14]] : [mesh.position?.x ?? 0, mesh.position?.y ?? 0, mesh.position?.z ?? 0];
+        const offsetY = mesh._cullCenterOffsetY || 0;
+        center = matrix ? [matrix[12], matrix[13] + offsetY, matrix[14]] : [mesh.position?.x ?? 0, (mesh.position?.y ?? 0) + offsetY, mesh.position?.z ?? 0];
       }
       this.computeCulling.setMeshDrawCommand(drawIndex, mesh.indexCount, instanceCount);
       this.computeCulling.updateInstance(drawIndex, center, radius, drawIndex);
@@ -41175,14 +42173,21 @@ async function GPUIndirectDraws() {
       this._lastCanvasTex = canvasTexture;
       this._canvasView = canvasTexture.createView();
     }
-    if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this.bloomOutputTex.createView());
+    if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this._bloomOutputView);
     this.finalPS.colorAttachments[0].view = this._canvasView;
-    pass = commandEncoder.beginRenderPass(this.finalPS);
-    pass.setPipeline(this.presentPipeline);
-    pass.setBindGroup(0, this._activeBindGroup);
-    pass.draw(6);
-    pass.end();
-    this.device.queue.submit([commandEncoder.finish()]);
+    if (this.fxaaPass.enabled === true) {
+      const hdrView = this.bloomPass.enabled ? this._bloomOutputView : this.sceneTextureView;
+      const ssrView = this.ssrPass.enabled ? this.ssrPass.ssrOutputView : this._dummySSRView;
+      this.fxaaPass.render(commandEncoder, hdrView, ssrView, this._canvasView);
+    } else {
+      pass = commandEncoder.beginRenderPass(this.finalPS);
+      pass.setPipeline(this.presentPipeline);
+      pass.setBindGroup(0, this._activeBindGroup);
+      pass.draw(6);
+      pass.end();
+    }
+    this.submitQueue[0] = commandEncoder.finish();
+    this.device.queue.submit(this.submitQueue);
     if (this.collisionSystem) this.collisionSystem.update();
   } catch (err) {
     if (this.logLoopError) console.log(`%cLoop(warn): ${err} Info: ${err.stack}`, LOG_WARN);
@@ -43193,203 +44198,6 @@ function fxaaWGSL() {
   `;
 }
 
-// src/engine/postprocessing/motion-blur,js
-var MotionBlurPass = class {
-  constructor(width, height, device2, options2 = {}) {
-    this.enabled = false;
-    this.device = device2;
-    this.width = width;
-    this.height = height;
-    this.params = {
-      strength: options2.strength ?? 0.6,
-      samples: options2.samples ?? 12,
-      maxBlur: options2.maxBlur ?? 0.03,
-      depthTol: options2.depthTol ?? 3e-4
-    };
-    this._u = new Float32Array(24);
-    this.debug = 0;
-    this.ranFrames = 0;
-    this.uniformBuffer = device2.createBuffer({
-      label: "MotionBlur uniforms",
-      size: 96,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-    });
-    this._reproj = mat4Impl.create();
-    this._prevVP = new Float32Array(16);
-    this._hasPrev = false;
-    this.sampler = device2.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
-    this.tex = this._createTex();
-    this.texView = this.tex.createView();
-    this.pipeline = device2.createRenderPipeline({
-      label: "MotionBlur pipeline",
-      layout: "auto",
-      vertex: { module: device2.createShaderModule({ code: fullscreenQuadWGSL() }), entryPoint: "vert" },
-      fragment: {
-        module: device2.createShaderModule({ code: motionBlurWGSL() }),
-        entryPoint: "main",
-        targets: [{ format: "rgba16float" }]
-      },
-      primitive: { topology: "triangle-list" }
-    });
-    this._passDesc = {
-      label: "MotionBlur pass",
-      colorAttachments: [{ view: this.texView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }]
-    };
-    this._bg = null;
-    this._lastScene = null;
-    this._lastDepth = null;
-  }
-  _createTex() {
-    return this.device.createTexture({
-      label: "MotionBlur out",
-      size: [this.width, this.height],
-      format: "rgba16float",
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC
-    });
-  }
-  setStrength = (v) => {
-    this.params.strength = v;
-  };
-  setSamples = (v) => {
-    this.params.samples = Math.max(2, Math.min(32, v | 0));
-  };
-  setMaxBlur = (v) => {
-    this.params.maxBlur = v;
-  };
-  setDepthTol = (v) => {
-    this.params.depthTol = v;
-  };
-  setDebug = (m) => {
-    this.debug = m;
-  };
-  resize(width, height) {
-    this.width = width;
-    this.height = height;
-    this.tex.destroy();
-    this.tex = this._createTex();
-    this.texView = this.tex.createView();
-    this._passDesc.colorAttachments[0].view = this.texView;
-    this._bg = null;
-  }
-  _same(a, b) {
-    for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
-    return true;
-  }
-  /**
-   * @param {GPUCommandEncoder} encoder
-   * @param {GPUTexture}     sceneTexture   needs COPY_DST
-   * @param {GPUTextureView} sceneView
-   * @param {GPUTextureView} depthView      mainDepthView
-   * @param {Float32Array}   invViewProj    inverse of current VP
-   * @param {Float32Array}   viewProj       current VP
-   */
-  render(encoder, sceneTexture, sceneView, depthView, invViewProj, viewProj) {
-    if (!this._hasPrev) {
-      this._prevVP.set(viewProj);
-      this._hasPrev = true;
-      return;
-    }
-    if (this._same(viewProj, this._prevVP)) return;
-    mat4Impl.multiply(this._prevVP, invViewProj, this._reproj);
-    const u = this._u;
-    u.set(this._reproj, 0);
-    u[16] = this.params.strength;
-    u[17] = this.params.samples;
-    u[18] = this.params.maxBlur;
-    u[19] = this.params.depthTol;
-    u[20] = this.debug;
-    this.device.queue.writeBuffer(this.uniformBuffer, 0, u);
-    if (!this._bg || this._lastScene !== sceneView || this._lastDepth !== depthView) {
-      this._bg = this.device.createBindGroup({
-        label: "MotionBlur bindgroup",
-        layout: this.pipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: sceneView },
-          { binding: 1, resource: depthView },
-          { binding: 2, resource: this.sampler },
-          { binding: 3, resource: { buffer: this.uniformBuffer } }
-        ]
-      });
-      this._lastScene = sceneView;
-      this._lastDepth = depthView;
-    }
-    const pass = encoder.beginRenderPass(this._passDesc);
-    pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0, this._bg);
-    pass.draw(6);
-    pass.end();
-    encoder.copyTextureToTexture({ texture: this.tex }, { texture: sceneTexture }, [this.width, this.height]);
-    this.ranFrames++;
-    this._prevVP.set(viewProj);
-  }
-};
-function motionBlurWGSL() {
-  return (
-    /* wgsl */
-    `
-  struct MB {
-    reproj: mat4x4<f32>,
-    strength: f32,
-    samples: f32,
-    maxBlur: f32,
-    depthTol: f32,
-    debug: f32,
-    _p0: f32,
-    _p1: f32,
-    _p2: f32,
-  };
-
-  @group(0) @binding(0) var sceneTex : texture_2d<f32>;
-  @group(0) @binding(1) var depthTex : texture_depth_2d;
-  @group(0) @binding(2) var samp     : sampler;
-  @group(0) @binding(3) var<uniform> mb : MB;
-
-  fn depthAt(uv: vec2<f32>, dims: vec2<f32>) -> f32 {
-    let px = vec2<i32>(clamp(uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
-    return textureLoad(depthTex, px, 0);
-  }
-
-  @fragment
-  fn main(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-    let dims = vec2<f32>(textureDimensions(sceneTex));
-    let uv = p.xy / dims;
-    let center = textureSampleLevel(sceneTex, samp, uv, 0.0);
-    let d0 = depthAt(uv, dims);
-
-    let ndc = vec4<f32>(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, d0, 1.0);
-    let pc = mb.reproj * ndc;
-    let prevNdc = pc.xy / pc.w;
-
-    // NDC delta -> UV delta (y flipped)
-    let raw = (ndc.xy - prevNdc) * vec2<f32>(0.5, -0.5);
-    if (mb.debug > 0.5 && mb.debug < 1.5) {
-      // velocity view: red = horizontal, green = vertical (60 = ~1% of screen per frame -> full color)
-      return vec4<f32>(center.rgb * 0.3 + vec3<f32>(abs(raw) * 60.0, 0.0), 1.0);
-    }
-    if (mb.debug > 1.5 && uv.x > 0.5) { return center; }   // right half untouched for comparison
-    var v = raw * mb.strength;
-    let len = length(v);
-    if (len * max(dims.x, dims.y) < 0.75) { return center; }   // sub-pixel: skip
-    if (len > mb.maxBlur) { v = v * (mb.maxBlur / len); }
-
-    let n = i32(mb.samples);
-    var acc = center.rgb;
-    var wsum = 1.0;
-    for (var i = 0; i < n; i++) {
-      let t = (f32(i) + 0.5) / f32(n) - 0.5;
-      let suv = uv + v * t;
-      let sd = depthAt(suv, dims);
-      // Reject taps that are nearer than the center pixel (foreground bleeding onto background)
-      let w = select(0.0, 1.0, sd >= d0 - mb.depthTol);
-      acc += textureSampleLevel(sceneTex, samp, suv, 0.0).rgb * w;
-      wsum += w;
-    }
-    return vec4<f32>(acc / wsum, center.a);
-  }
-  `
-  );
-}
-
 // src/engine/postprocessing/grade.js
 var TONEMAP = { reinhard: 0, aces: 1, agx: 2, neutral: 3 };
 var GradePass = class {
@@ -43684,44 +44492,452 @@ function gradeWGSL() {
   );
 }
 
-// src/world.js
-var APP_READY = false;
-if (MEConfig.CACHE !== true && location.hostname != "localhost") {
-  APP_READY = true;
-}
-if ("serviceWorker" in navigator) {
-  if (MEConfig.CACHE === true && location.hostname.indexOf("localhost") == -1) {
-    navigator.serviceWorker.register("cache.js").then((registration) => {
-      if (!navigator.serviceWorker.controller) {
-        meLoader.create("LOADING");
-        setTimeout(() => {
-          location.reload();
-        }, 3e3);
-        APP_READY = false;
-      } else {
-        APP_READY = true;
-      }
-    }).catch((cacheErr) => {
-      console.warn("cacheErr[APP_READY forced public access]:", cacheErr);
-      let RES = "https://unpkg.com/matrix-engine-wgpu@latest/public";
-      navigator.serviceWorker.register(RES + "/cache.js").then((registration) => {
-        if (!navigator.serviceWorker.controller) {
-          meLoader.create("LOADING");
-          setTimeout(() => {
-            location.reload();
-          }, 3e3);
-          APP_READY = false;
-        } else {
-          APP_READY = true;
-        }
-      }).catch((cacheErr2) => {
-        APP_READY = true;
-        console.warn("cacheErr[APP_READY forced]:", cacheErr2);
-      });
+// src/engine/postprocessing/motion-blur.js
+var MotionBlurPass = class {
+  constructor(width, height, device2, options2 = {}) {
+    this.enabled = false;
+    this.device = device2;
+    this.width = width;
+    this.height = height;
+    this.params = {
+      strength: options2.strength ?? 0.6,
+      samples: options2.samples ?? 12,
+      maxBlur: options2.maxBlur ?? 0.03,
+      depthTol: options2.depthTol ?? 3e-4
+    };
+    this._u = new Float32Array(24);
+    this.debug = 0;
+    this.ranFrames = 0;
+    this.uniformBuffer = device2.createBuffer({
+      label: "MotionBlur uniforms",
+      size: 96,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    this._reproj = mat4Impl.create();
+    this._prevVP = new Float32Array(16);
+    this._hasPrev = false;
+    this.sampler = device2.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
+    this.tex = this._createTex();
+    this.texView = this.tex.createView();
+    this.pipeline = device2.createRenderPipeline({
+      label: "MotionBlur pipeline",
+      layout: "auto",
+      vertex: { module: device2.createShaderModule({ code: fullscreenQuadWGSL() }), entryPoint: "vert" },
+      fragment: {
+        module: device2.createShaderModule({ code: motionBlurWGSL() }),
+        entryPoint: "main",
+        targets: [{ format: "rgba16float" }]
+      },
+      primitive: { topology: "triangle-list" }
+    });
+    this._passDesc = {
+      label: "MotionBlur pass",
+      colorAttachments: [{ view: this.texView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }]
+    };
+    this._bg = null;
+    this._lastScene = null;
+    this._lastDepth = null;
+  }
+  _createTex() {
+    return this.device.createTexture({
+      label: "MotionBlur out",
+      size: [this.width, this.height],
+      format: "rgba16float",
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC
     });
   }
-} else {
-  APP_READY = true;
+  setStrength = (v) => {
+    this.params.strength = v;
+  };
+  setSamples = (v) => {
+    this.params.samples = Math.max(2, Math.min(32, v | 0));
+  };
+  setMaxBlur = (v) => {
+    this.params.maxBlur = v;
+  };
+  setDepthTol = (v) => {
+    this.params.depthTol = v;
+  };
+  setDebug = (m) => {
+    this.debug = m;
+  };
+  resize(width, height) {
+    this.width = width;
+    this.height = height;
+    this.tex.destroy();
+    this.tex = this._createTex();
+    this.texView = this.tex.createView();
+    this._passDesc.colorAttachments[0].view = this.texView;
+    this._bg = null;
+  }
+  _same(a, b) {
+    for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  /**
+   * @param {GPUCommandEncoder} encoder
+   * @param {GPUTexture}     sceneTexture   needs COPY_DST
+   * @param {GPUTextureView} sceneView
+   * @param {GPUTextureView} depthView      mainDepthView
+   * @param {Float32Array}   invViewProj    inverse of current VP
+   * @param {Float32Array}   viewProj       current VP
+   */
+  render(encoder, sceneTexture, sceneView, depthView, invViewProj, viewProj) {
+    if (!this._hasPrev) {
+      this._prevVP.set(viewProj);
+      this._hasPrev = true;
+      return;
+    }
+    if (this._same(viewProj, this._prevVP)) return;
+    mat4Impl.multiply(this._prevVP, invViewProj, this._reproj);
+    const u = this._u;
+    u.set(this._reproj, 0);
+    u[16] = this.params.strength;
+    u[17] = this.params.samples;
+    u[18] = this.params.maxBlur;
+    u[19] = this.params.depthTol;
+    u[20] = this.debug;
+    this.device.queue.writeBuffer(this.uniformBuffer, 0, u);
+    if (!this._bg || this._lastScene !== sceneView || this._lastDepth !== depthView) {
+      this._bg = this.device.createBindGroup({
+        label: "MotionBlur bindgroup",
+        layout: this.pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: sceneView },
+          { binding: 1, resource: depthView },
+          { binding: 2, resource: this.sampler },
+          { binding: 3, resource: { buffer: this.uniformBuffer } }
+        ]
+      });
+      this._lastScene = sceneView;
+      this._lastDepth = depthView;
+    }
+    const pass = encoder.beginRenderPass(this._passDesc);
+    pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this._bg);
+    pass.draw(6);
+    pass.end();
+    encoder.copyTextureToTexture({ texture: this.tex }, { texture: sceneTexture }, [this.width, this.height]);
+    this.ranFrames++;
+    this._prevVP.set(viewProj);
+  }
+};
+function motionBlurWGSL() {
+  return (
+    /* wgsl */
+    `
+  struct MB {
+    reproj: mat4x4<f32>,
+    strength: f32,
+    samples: f32,
+    maxBlur: f32,
+    depthTol: f32,
+    debug: f32,
+    _p0: f32,
+    _p1: f32,
+    _p2: f32,
+  };
+
+  @group(0) @binding(0) var sceneTex : texture_2d<f32>;
+  @group(0) @binding(1) var depthTex : texture_depth_2d;
+  @group(0) @binding(2) var samp     : sampler;
+  @group(0) @binding(3) var<uniform> mb : MB;
+
+  fn depthAt(uv: vec2<f32>, dims: vec2<f32>) -> f32 {
+    let px = vec2<i32>(clamp(uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
+    return textureLoad(depthTex, px, 0);
+  }
+
+  @fragment
+  fn main(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    let dims = vec2<f32>(textureDimensions(sceneTex));
+    let uv = p.xy / dims;
+    let center = textureSampleLevel(sceneTex, samp, uv, 0.0);
+    let d0 = depthAt(uv, dims);
+
+    let ndc = vec4<f32>(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, d0, 1.0);
+    let pc = mb.reproj * ndc;
+    let prevNdc = pc.xy / pc.w;
+
+    // NDC delta -> UV delta (y flipped)
+    let raw = (ndc.xy - prevNdc) * vec2<f32>(0.5, -0.5);
+    if (mb.debug > 0.5 && mb.debug < 1.5) {
+      // velocity view: red = horizontal, green = vertical (60 = ~1% of screen per frame -> full color)
+      return vec4<f32>(center.rgb * 0.3 + vec3<f32>(abs(raw) * 60.0, 0.0), 1.0);
+    }
+    if (mb.debug > 1.5 && uv.x > 0.5) { return center; }   // right half untouched for comparison
+    var v = raw * mb.strength;
+    let len = length(v);
+    if (len * max(dims.x, dims.y) < 0.75) { return center; }   // sub-pixel: skip
+    if (len > mb.maxBlur) { v = v * (mb.maxBlur / len); }
+
+    let n = i32(mb.samples);
+    var acc = center.rgb;
+    var wsum = 1.0;
+    for (var i = 0; i < n; i++) {
+      let t = (f32(i) + 0.5) / f32(n) - 0.5;
+      let suv = uv + v * t;
+      let sd = depthAt(suv, dims);
+      // Reject taps that are nearer than the center pixel (foreground bleeding onto background)
+      let w = select(0.0, 1.0, sd >= d0 - mb.depthTol);
+      acc += textureSampleLevel(sceneTex, samp, suv, 0.0).rgb * w;
+      wsum += w;
+    }
+    return vec4<f32>(acc / wsum, center.a);
+  }
+  `
+  );
+}
+
+// src/engine/postprocessing/lens.js
+var SunFlarePass = class {
+  constructor(width, height, device2, mainDepthView, intensity = 1) {
+    this.enabled = false;
+    this.device = device2;
+    this.width = width;
+    this.height = height;
+    this.mainDepthView = mainDepthView;
+    this.sampler = device2.createSampler({ magFilter: "linear", minFilter: "linear" });
+    this.params = {
+      sunScreenX: 0.5,
+      sunScreenY: 0.5,
+      sunClipDepth: 1,
+      // sun's own clip-space depth (0..1), NOT linear
+      aspect: width / height,
+      intensity,
+      threshold: 0.02,
+      // occlusion ring radius, UV space
+      edgeFade: 0,
+      // starts at 0 → pass is a no-op until updateSun() runs
+      _pad: 0
+    };
+    this.paramBuffer = this.device.createBuffer({
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    this._paramScratch = new Float32Array(8);
+    this._updateParams();
+    this.flarePipeline = this._createPipeline(
+      sunFlareWGSL(),
+      [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth" } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } }
+      ]
+    );
+    this._lastInputView = null;
+    this._flareBG = null;
+  }
+  _createPipeline(fragmentWGSL2, bindGroupLayoutEntries) {
+    const bindGroupLayout = this.device.createBindGroupLayout({ entries: bindGroupLayoutEntries });
+    return this.device.createRenderPipeline({
+      label: "sun flare pipeline",
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+      vertex: {
+        module: this.device.createShaderModule({ code: fullscreenQuadWGSL2() }),
+        entryPoint: "vert"
+      },
+      fragment: {
+        module: this.device.createShaderModule({ code: fragmentWGSL2 }),
+        entryPoint: "main",
+        targets: [{
+          format: "rgba16float",
+          blend: {
+            color: { srcFactor: "one", dstFactor: "one", operation: "add" },
+            alpha: { srcFactor: "one", dstFactor: "zero", operation: "add" }
+          }
+        }]
+      },
+      primitive: { topology: "triangle-list" }
+    });
+  }
+  _updateParams() {
+    const p = this.params;
+    this._paramScratch.set([
+      p.sunScreenX,
+      p.sunScreenY,
+      p.sunClipDepth,
+      p.aspect,
+      p.intensity,
+      p.threshold,
+      p.edgeFade,
+      p._pad
+    ]);
+    this.device.queue.writeBuffer(this.paramBuffer, 0, this._paramScratch);
+  }
+  // note: no scene color texture bound at all — this pass only needs depth
+  // (for occlusion) and additively blends straight into whatever target it's given,
+  // so there's no scene-view bind group to invalidate on chain changes. One less
+  // dependency than bloom/volumetric.
+  _ensureBindGroup() {
+    if (this._flareBG) return;
+    this._flareBG = this.device.createBindGroup({
+      layout: this.flarePipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: this.mainDepthView },
+        { binding: 1, resource: { buffer: this.paramBuffer } }
+      ]
+    });
+  }
+  // Call once per frame. ndcX/ndcY in [-1,1] from viewProjMatrix * sunWorldPos.
+  // clipDepth = clip.z / clip.w (perspective depth, same space as the depth buffer).
+  // edgeFade: precompute as dot(camForward, normalize(sunWorldPos - camPos)) smoothstepped,
+  // pass 0 to fully disable for this frame (sun behind camera) without touching `enabled`.
+  updateSun(ndcX, ndcY, clipDepth, edgeFade) {
+    this.params.sunScreenX = ndcX * 0.5 + 0.5;
+    this.params.sunScreenY = 1 - (ndcY * 0.5 + 0.5);
+    this.params.sunClipDepth = clipDepth;
+    this.params.edgeFade = edgeFade;
+    this._updateParams();
+  }
+  setIntensity = (v) => {
+    this.params.intensity = v;
+    this._updateParams();
+  };
+  setThreshold = (v) => {
+    this.params.threshold = v;
+    this._updateParams();
+  };
+  // targetView: bloomOutputTex view if bloom is enabled, else sceneTextureView —
+  // same slot bloom already writes into, so no new full-res texture is allocated for this pass.
+  render(commandEncoder, targetView) {
+    if (this.enabled === false) return;
+    if (this.params.edgeFade < 0.01) return;
+    this._ensureBindGroup();
+    const pass = commandEncoder.beginRenderPass({
+      colorAttachments: [{
+        view: targetView,
+        loadOp: "load",
+        storeOp: "store"
+      }]
+    });
+    pass.setPipeline(this.flarePipeline);
+    pass.setBindGroup(0, this._flareBG);
+    pass.draw(6);
+    pass.end();
+  }
+};
+function fullscreenQuadWGSL2() {
+  return `
+@vertex
+fn vert(@builtin(vertex_index) i : u32) -> @builtin(position) vec4<f32> {
+  var pos = array<vec2<f32>, 6>(
+    vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
+    vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(1.0, 1.0)
+  );
+  return vec4(pos[i], 0.0, 1.0);
+}
+`;
+}
+function sunFlareWGSL() {
+  return `
+struct FlareParams {
+  sunScreenX: f32,
+  sunScreenY: f32,
+  sunClipDepth: f32,
+  aspect: f32,
+  intensity: f32,
+  threshold: f32,
+  edgeFade: f32,
+  _pad: f32,
+};
+
+@group(0) @binding(0) var depthTex: texture_depth_2d;
+@group(0) @binding(1) var<uniform> flare: FlareParams;
+
+fn ghost(uv: vec2<f32>, sunPos: vec2<f32>, aspect: f32, dist: f32, scale: f32, tint: vec3<f32>) -> vec3<f32> {
+  let center = vec2<f32>(0.5, 0.5);
+  let toCenter = center - sunPos;
+  let ghostPos = sunPos + toCenter * dist;
+  let d = length((uv - ghostPos) * vec2<f32>(aspect, 1.0)) / scale;
+  return tint * pow(clamp(1.0 - d, 0.0, 1.0), 4.0);
+}
+
+fn occlusion(sunUV: vec2<f32>, size: vec2<f32>, aspect: f32) -> f32 {
+  var vis: f32 = 0.0;
+  let sampleCount = 8;
+  for (var i = 0; i < sampleCount; i = i + 1) {
+    let angle = (f32(i) / f32(sampleCount)) * 6.28318;
+    let offset = vec2<f32>(cos(angle), sin(angle)) * flare.threshold / vec2<f32>(aspect, 1.0);
+    let uv = clamp(sunUV + offset, vec2<f32>(0.0), vec2<f32>(1.0));
+    let coord = vec2<i32>(uv * size);
+    let d = textureLoad(depthTex, coord, 0);
+    // clip depth increases with distance in standard (non-reversed-Z) perspective;
+    // if the scene sample is nearer than the sun (minus epsilon), it's occluding
+    if (d > flare.sunClipDepth - 0.002) {
+      vis = vis + 1.0;
+    }
+  }
+  return vis / f32(sampleCount);
+}
+
+@fragment
+fn main(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let size = vec2<f32>(textureDimensions(depthTex));
+  let uv = p.xy / size;
+  let sunPos = vec2<f32>(flare.sunScreenX, flare.sunScreenY);
+
+  let vis = occlusion(sunPos, size, flare.aspect) * flare.edgeFade;
+  if (vis < 0.01) {
+    return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+  }
+
+  var flareColor = vec3<f32>(0.0);
+
+  let dSun = length((uv - sunPos) * vec2<f32>(flare.aspect, 1.0));
+  flareColor += vec3<f32>(1.0, 0.9, 0.7) * pow(clamp(1.0 - dSun / 0.4, 0.0, 1.0), 3.0) * 0.8;
+
+  flareColor += ghost(uv, sunPos, flare.aspect, 0.4, 0.05, vec3<f32>(0.9, 0.6, 1.0));
+  flareColor += ghost(uv, sunPos, flare.aspect, 0.8, 0.08, vec3<f32>(0.6, 1.0, 0.8));
+  flareColor += ghost(uv, sunPos, flare.aspect, 1.4, 0.03, vec3<f32>(1.0, 0.8, 0.4));
+  flareColor += ghost(uv, sunPos, flare.aspect, -0.3, 0.06, vec3<f32>(0.5, 0.7, 1.0));
+  flareColor += ghost(uv, sunPos, flare.aspect, 2.2, 0.10, vec3<f32>(1.0, 1.0, 0.9));
+
+  let streakD = abs(uv.y - sunPos.y);
+  let streak = pow(clamp(1.0 - streakD / 0.004, 0.0, 1.0), 2.0)
+             * pow(clamp(1.0 - abs(uv.x - sunPos.x), 0.0, 1.0), 1.5);
+  flareColor += vec3<f32>(0.6, 0.8, 1.0) * streak * 0.5;
+
+  flareColor *= vis * flare.intensity;
+  return vec4<f32>(flareColor, 1.0);
+}
+`;
+}
+var _sunOut = { ndcX: 0, ndcY: 0, clipDepth: 1, edgeFade: 0, visible: false };
+function projectSunToScreen(VP, camPos, camBack, sunPos) {
+  const x2 = sunPos[0], y2 = sunPos[1], z = sunPos[2];
+  const cw = VP[3] * x2 + VP[7] * y2 + VP[11] * z + VP[15];
+  if (cw <= 1e-4) {
+    _sunOut.visible = false;
+    _sunOut.edgeFade = 0;
+    return _sunOut;
+  }
+  const cx = VP[0] * x2 + VP[4] * y2 + VP[8] * z + VP[12];
+  const cy = VP[1] * x2 + VP[5] * y2 + VP[9] * z + VP[13];
+  const cz = VP[2] * x2 + VP[6] * y2 + VP[10] * z + VP[14];
+  const invW = 1 / cw;
+  const ndcX = cx * invW;
+  const ndcY = cy * invW;
+  let dx = x2 - camPos[0], dy = y2 - camPos[1], dz = z - camPos[2];
+  const len2 = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+  const facing = (dx * -camBack[0] + dy * -camBack[1] + dz * -camBack[2]) / len2;
+  const t1 = Math.min(1, Math.max(0, (facing + 0.1) / 0.25));
+  const fadeFacing = t1 * t1 * (3 - 2 * t1);
+  const edge = Math.max(Math.abs(ndcX), Math.abs(ndcY));
+  const t2 = Math.min(1, Math.max(0, (1.3 - edge) / 0.3));
+  const fadeEdge = t2 * t2 * (3 - 2 * t2);
+  _sunOut.ndcX = ndcX;
+  _sunOut.ndcY = ndcY;
+  _sunOut.clipDepth = Math.min(cz * invW, 0.9999);
+  _sunOut.edgeFade = fadeFacing * fadeEdge;
+  _sunOut.visible = true;
+  return _sunOut;
+}
+
+// src/world.js
+if ("serviceWorker" in navigator && MEConfig.CACHE === true && location.hostname.indexOf("localhost") === -1) {
+  navigator.serviceWorker.register("cache.js").catch((cacheErr) => {
+    console.info("cacheErr[APP_READY forced]:", cacheErr);
+  });
 }
 var MatrixEngineWGPU = class {
   // Class reference for visual scripting.
@@ -43872,6 +45088,7 @@ var MatrixEngineWGPU = class {
       }
     }
     this.options = options2;
+    this.sunWorldPos = [0, 1e3, -100];
     this._sceneData = new Float32Array(48);
     this._viewScratch = new Float32Array(16);
     this.blendQueue = [];
@@ -43919,14 +45136,6 @@ var MatrixEngineWGPU = class {
         this.overrideRender = GPUIndirectDraws.bind(this);
       }
     }
-    window.addEventListener("keydown", (e) => {
-      if (e.code == "F4") {
-        e.preventDefault();
-        mb.error(`Activated WebEditor view.`);
-        app.activateEditor();
-        return false;
-      }
-    }, { passive: true });
     if (isMobile() == true) preventZoom();
     this.activateEditor = () => {
       if (this.editor == null || typeof this.editor === "undefined") {
@@ -44045,10 +45254,7 @@ var MatrixEngineWGPU = class {
         return;
       }
       setTimeout(() => {
-        if (APP_READY === false && isMobile() === true && location.hostname.indexOf("192.168.") === -1) {
-          setTimeout(() => {
-            location.reload();
-          }, 4e3);
+        if (false) {
         } else {
           if (MEConfig.LOAD_AFTER_CLICK_MOBILE == false) {
             this.applyCanvasSize(this.options.fastRender);
@@ -44155,20 +45361,20 @@ var MatrixEngineWGPU = class {
     });
   }
   applyCanvasSize(scale4) {
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
-    this.canvas.width = screenWidth * scale4;
-    this.canvas.height = screenHeight * scale4;
-    this.canvas.style.width = screenWidth + "px";
-    this.canvas.style.height = screenHeight + "px";
+    const screenWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+    const screenHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    this.canvas.width = Math.max(1, Math.floor(screenWidth * scale4));
+    this.canvas.height = Math.max(1, Math.floor(screenHeight * scale4));
+    this.canvas.style.width = screenWidth > 0 ? screenWidth + "px" : "100vw";
+    this.canvas.style.height = screenHeight > 0 ? screenHeight + "px" : "100vh";
   }
   applyCanvasSizeMobile(scaleX = 1, scaleY = 1) {
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
-    this.canvas.width = screenWidth * scaleX;
-    this.canvas.height = screenHeight * scaleY;
-    this.canvas.style.width = screenWidth + "px";
-    this.canvas.style.height = screenHeight + "px";
+    const screenWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+    const screenHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    this.canvas.width = Math.max(1, Math.floor(screenWidth * scaleX));
+    this.canvas.height = Math.max(1, Math.floor(screenHeight * scaleY));
+    this.canvas.style.width = screenWidth > 0 ? screenWidth + "px" : "100vw";
+    this.canvas.style.height = screenHeight > 0 ? screenHeight + "px" : "100vh";
   }
   getCamera() {
     return this.cameras[this.mainCameraParams.type];
@@ -44218,10 +45424,10 @@ var MatrixEngineWGPU = class {
     console.log("%c ----------------------------------------------------------------------------------------------------------------- ", LOG_FUNNY);
     console.log("%c \u{1F9EC} Matrix-Engine-Wgpu \u{1F9EC} ", LOG_FUNNY_BIG_NEON);
     console.log("%c ----------------------------------------------------------------------------------------------------------------- ", LOG_FUNNY);
-    console.log("%c Version 2.1.0 [The Beast] ", LOG_FUNNY);
+    console.log("%c Version 2.2.2 [The Beast] ", LOG_FUNNY);
     console.log("%c\u{1F47D}", LOG_FUNNY_EXTRABIG);
     console.log(
-      "%cMatrix Engine WGPU - Gate is open \n - Npm ready, codepen fully supported with physics worker.\n - Optimised MediaPipe buildin library implemented (use buildin render or use the beast render).\n - Code Creator - standalone (use engine from npm) ai top level code generator.\n - Creative power with intuitive visual scripting work flow and ai graph generetor.\n - New Features: NUI-Commander Game runner, Mediapipe Face/Pose/Hand, Culling render mode CPU/GPU, FXAA, Horizontal-Z-Buffer ray/reflection, sprite2DPack (effect pass) .\n   2DSprite batch manager, new game template for Jumping Cube game and PlaneCamera (3d projection but follow in 2d plane x/y).\n\u{1F525} Mobile support: chrome-android tested. \u{1F525}",
+      "%cMatrix Engine WGPU - Gate is open \n - Npm ready, codepen fully supported with physics worker.\n - Optimised MediaPipe buildin library implemented (use buildin render or use the beast render).\n - Code Creator - standalone (use engine from npm) ai top level code generator.\n - Creative power with intuitive visual scripting work flow and ai graph generetor.\n - New Features: sunLens, FXAA, gradle, motion blur, NUI-Commander Game runner, Mediapipe Face/Pose/Hand, Culling render mode CPU/GPU, FXAA, Horizontal-Z-Buffer ray/reflection, sprite2DPack (effect pass) .\n   2DSprite batch manager, new game template for Jumping Cube game and PlaneCamera (3d projection but follow in 2d plane x/y).\n\u{1F525} Mobile support: chrome-android tested. \u{1F525}",
       LOG_FUNNY
     );
     console.log(
@@ -44306,6 +45512,7 @@ var MatrixEngineWGPU = class {
       setThreshold: (v) => {
       }
     };
+    this.sunFlarePass = { enabled: false };
     this.ssrPass = { enabled: false };
     this.volumetricPass = { enabled: false };
     this.volumetricPass2 = { enabled: false };
@@ -44690,7 +45897,7 @@ var MatrixEngineWGPU = class {
     }
     if (typeof o2.physics.enabled === "undefined") o2.physics.enabled = true;
     if (typeof o2.physics.geometry === "undefined") o2.physics.geometry = "Cube";
-    if (typeof o2.physics.radius === "undefined") o2.physics.radius = o2.scale;
+    if (typeof o2.physics.radius === "undefined") o2.physics.radius = typeof o2.scale == Number ? o2.scale : o2.scale[0];
     if (typeof o2.physics.mass === "undefined") o2.physics.mass = 1;
     if (typeof o2.physics.name === "undefined") o2.physics.name = o2.name;
     if (typeof o2.physics.scale === "undefined") o2.physics.scale = o2.scale;
@@ -44713,7 +45920,7 @@ var MatrixEngineWGPU = class {
     o2.sceneBGL = this.sceneBGL;
     o2.materialBGL = this.materialBGL;
     o2.uniformBufferBindGroupLayout = this.uniformBufferBindGroupLayout;
-    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth") {
+    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth" && o2.physics.geometry !== "SoftBody") {
       o2.dummyClothBuffer = this.dummyClothBuffer;
     }
     let myMesh1 = new MEMeshObj(
@@ -44757,7 +45964,8 @@ var MatrixEngineWGPU = class {
     if (typeof o2.geometryA === "undefined") {
       o2.geometryA = { type: "cube", size: 1 };
     }
-    if (typeof o2.geometryB === "undefined") {
+    const geometryBWasDefault = typeof o2.geometryB === "undefined";
+    if (geometryBWasDefault) {
       o2.geometryB = o2.geometryA;
     }
     if (typeof o2.texturesPaths === "undefined") o2.texturesPaths = ["https://unpkg.com/matrix-engine-wgpu@latest/public/res/textures/default.png"];
@@ -44783,7 +45991,59 @@ var MatrixEngineWGPU = class {
     }
     if (typeof o2.physics.enabled === "undefined") o2.physics.enabled = true;
     if (typeof o2.physics.geometry === "undefined") o2.physics.geometry = "Cube";
-    if (typeof o2.physics.radius === "undefined") o2.physics.radius = o2.scale;
+    const terrainTypes = /* @__PURE__ */ new Set(["terrain", "rollingHills", "halfPipe", "bigHill", "valley", "ridge", "crater"]);
+    const normalizeTerrainGeometry = (spec2) => {
+      if (!spec2 || !terrainTypes.has(spec2.type)) return spec2;
+      const options2 = spec2.options || {};
+      const generated = GeometryFactory.create(spec2.type, spec2.size ?? 1, spec2.segments ?? 16, options2);
+      if (!(generated.heightData instanceof Float32Array)) {
+        throw new TypeError(`GeometryFactory ${spec2.type} must return Float32Array heightData for terrain physics`);
+      }
+      return {
+        type: "heightfield",
+        size: spec2.size ?? 1,
+        segments: generated.columns - 1,
+        options: {
+          heightData: generated.heightData,
+          columns: generated.columns,
+          rows: generated.rows,
+          elementSize: generated.elementSize
+        }
+      };
+    };
+    o2.geometryA = normalizeTerrainGeometry(o2.geometryA);
+    if (geometryBWasDefault) {
+      o2.geometryB = o2.geometryA;
+    } else {
+      o2.geometryB = normalizeTerrainGeometry(o2.geometryB);
+    }
+    const heightfieldOptions = o2.geometryA?.type === "heightfield" ? o2.geometryA.options || {} : null;
+    if (o2.physics.enabled !== false && (heightfieldOptions || o2.physics.geometry === "Heightfield")) {
+      const hf = heightfieldOptions || {};
+      o2.physics.geometry = "Heightfield";
+      o2.physics.heightData ??= hf.heightData;
+      o2.physics.columns ??= hf.columns;
+      o2.physics.rows ??= hf.rows;
+      o2.physics.elementSize ??= hf.elementSize ?? 1;
+      if (typeof o2.physics.mass === "undefined") o2.physics.mass = 0;
+      if (typeof o2.physics.friction === "undefined") o2.physics.friction = 1;
+      if (!(o2.physics.heightData instanceof Float32Array)) {
+        throw new TypeError("Procedural heightfield physics requires Float32Array heightData in geometryA.options");
+      }
+      if (!Number.isInteger(o2.physics.columns) || !Number.isInteger(o2.physics.rows) || o2.physics.columns < 2 || o2.physics.rows < 2 || o2.physics.heightData.length !== o2.physics.columns * o2.physics.rows) {
+        throw new RangeError("Procedural heightfield physics requires a valid rows * columns heightData grid");
+      }
+      if (!Number.isFinite(o2.physics.elementSize) || o2.physics.elementSize <= 0) {
+        throw new RangeError("Procedural heightfield elementSize must be > 0");
+      }
+    }
+    if (typeof o2.physics.radius === "undefined") {
+      if (o2.physics.geometry === "SoftBody") {
+        o2.physics.radius = 0.05;
+      } else {
+        o2.physics.radius = typeof o2.scale === "number" ? o2.scale : o2.scale[0];
+      }
+    }
     if (typeof o2.physics.mass === "undefined") o2.physics.mass = 1;
     if (typeof o2.physics.name === "undefined") o2.physics.name = o2.name;
     if (typeof o2.physics.scale === "undefined") o2.physics.scale = o2.scale;
@@ -44800,7 +46060,7 @@ var MatrixEngineWGPU = class {
     o2.sceneBGL = this.sceneBGL;
     o2.materialBGL = this.materialBGL;
     o2.uniformBufferBindGroupLayout = this.uniformBufferBindGroupLayout;
-    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth") {
+    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth" && o2.physics.geometry !== "SoftBody") {
       o2.dummyClothBuffer = this.dummyClothBuffer;
     }
     let myMesh = new ProceduralMeshObj(this.canvas, this.device, this.context, o2, this.inputHandler, AM, this.cameraBuffer);
@@ -44961,7 +46221,7 @@ var MatrixEngineWGPU = class {
         const mesh = this.mainRenderBundle[i];
         mesh.updateInstanceData?.(mesh.modelMatrix);
         if (mesh.vertexAnim?.active) mesh.updateTime(this.now);
-        mesh.position.update();
+        if (!mesh.itIsPhysicsBody) mesh.position.update();
         mesh.updateModelUniformBuffer(i);
         if (mesh.updateMorphAnimation) mesh.updateMorphAnimation(this.now);
         if (mesh.update) mesh.update(now2);
@@ -44987,8 +46247,8 @@ var MatrixEngineWGPU = class {
             l = mesh.materialBindGroup;
           }
           pass.setBindGroup(2, mesh.modelBindGroup);
-          if (mesh.material.type === "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-          if (mesh.material.type === "water") pass.setBindGroup(3, mesh.waterBindGroup);
+          if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+          if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
           mesh.drawElements(pass, this.lightContainer);
         }
       }
@@ -44998,8 +46258,8 @@ var MatrixEngineWGPU = class {
           if (mesh.isVideo && !mesh.videoFrameReady) continue;
           pass.setBindGroup(1, mesh.materialBindGroup);
           pass.setBindGroup(2, mesh.modelBindGroup);
-          if (mesh.material.type === "mirror") pass.setBindGroup(3, mesh.mirrorBindGroup);
-          if (mesh.material.type === "water") pass.setBindGroup(3, mesh.waterBindGroup);
+          if (mesh.mirrorBindGroup) pass.setBindGroup(3, mesh.mirrorBindGroup);
+          if (mesh.waterBindGroup) pass.setBindGroup(3, mesh.waterBindGroup);
           mesh.drawElements(pass, this.lightContainer);
         }
       }
@@ -45066,6 +46326,12 @@ var MatrixEngineWGPU = class {
         this._canvasView = canvasTexture.createView();
       }
       if (this.bloomPass.enabled === true) this.bloomPass.render(commandEncoder, this._bloomOutputView);
+      if (this.sunFlarePass.enabled === true) {
+        const s = projectSunToScreen(camera.VP, camera.position, camera.back, this.sunWorldPos);
+        this.sunFlarePass.updateSun(s.ndcX, s.ndcY, s.clipDepth, s.visible ? s.edgeFade : 0);
+        const flareTarget = this.bloomPass.enabled ? this._bloomOutputView : this.sceneTextureView;
+        this.sunFlarePass.render(commandEncoder, flareTarget);
+      }
       this.finalPS.colorAttachments[0].view = this._canvasView;
       const hdrView = this.bloomPass.enabled ? this._bloomOutputView : this.sceneTextureView;
       const ssrView = this.ssrPass.enabled ? this.ssrPass.ssrOutputView : this._dummySSRView;
@@ -45087,7 +46353,6 @@ var MatrixEngineWGPU = class {
       }
       this.submitQueue[0] = commandEncoder.finish();
       this.device.queue.submit(this.submitQueue);
-      this.submitQueue[0] = null;
       if (this.collisionSystem) this.collisionSystem.update();
       this.graphUpdate(this.now);
       this.blendQueue.length = 0;
@@ -45173,7 +46438,7 @@ var MatrixEngineWGPU = class {
     o2.sceneBGL = this.sceneBGL;
     let r2 = [];
     o2.textureCache = this.textureCache;
-    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth") {
+    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth" && o2.physics.geometry !== "SoftBody") {
       o2.dummyClothBuffer = this.dummyClothBuffer;
     }
     let skinnedNodeIndex = 0;
@@ -45302,7 +46567,7 @@ var MatrixEngineWGPU = class {
     o2.sceneBGL = this.sceneBGL;
     let results = [];
     let skinnedNodeIndex = 0;
-    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth") {
+    if (o2.physics.enabled !== true || o2.physics.geometry !== "Cloth" && o2.physics.geometry !== "SoftBody") {
       o2.dummyClothBuffer = this.dummyClothBuffer;
     }
     for (const skinnedNode of glbFile.skinnedMeshNodes) {
@@ -45384,10 +46649,6 @@ var MatrixEngineWGPU = class {
         ]
       });
       this._activeBindGroup = this.bloomPass.enabled ? this.bloomBindGroup : this.noBloomBindGroup;
-      PipelineManager.invalidateAll();
-      for (const mesh of this.mainRenderBundle) {
-        mesh.setupPipeline();
-      }
     }
   };
   activateVolumetricEffect = (arg) => {
@@ -45504,6 +46765,3086 @@ var MatrixEngineWGPU = class {
       this._ldrView = this._ldrTex.createView();
     }
   };
+  activateSunFlare = (arg) => {
+    let p;
+    if (typeof arg === "undefined") {
+      p = { intensity: 1 };
+    } else {
+      p = arg;
+    }
+    if (this.sunFlarePass.enabled != true) {
+      this.sunFlarePass = new SunFlarePass(this.canvas.width, this.canvas.height, this.device, this.mainDepthView, p.intensity);
+      this.sunFlarePass.enabled = true;
+    }
+  };
+};
+
+// src/engine/collision-sub-system.js
+function resolvePairRepulsion3D(Apos, Bpos, minDistance = 30, pushStrength = 0.5) {
+  const dx = Bpos.x - Apos.x;
+  const dy = Bpos.y - Apos.y;
+  const dz = Bpos.z - Apos.z;
+  const distSq2 = dx * dx + dy * dy + dz * dz;
+  const minDistSq = minDistance * minDistance;
+  if (distSq2 < minDistSq && distSq2 > 1e-8) {
+    const dist2 = Math.sqrt(distSq2);
+    const overlap = minDistance - dist2;
+    const push = overlap * pushStrength * 0.5;
+    const inv = push / dist2;
+    Apos.x -= dx * inv;
+    Apos.y -= dy * inv;
+    Apos.z -= dz * inv;
+    Bpos.x += dx * inv;
+    Bpos.y += dy * inv;
+    Bpos.z += dz * inv;
+    return true;
+  }
+  if (distSq2 <= 1e-8) {
+    const j = 0.01;
+    Apos.x += (Math.random() - 0.5) * j;
+    Apos.y += (Math.random() - 0.5) * j;
+    Apos.z += (Math.random() - 0.5) * j;
+    return true;
+  }
+  return false;
+}
+var CollisionSystem = class {
+  constructor() {
+    this.entries = [];
+    this.staticEntries = [];
+    this.cameraEntry = null;
+    this.cameraVsStaticDist = 1.5;
+    this.cellSize = 100;
+    this._grid = /* @__PURE__ */ new Map();
+    this._staticGrid = /* @__PURE__ */ new Map();
+    this._event1 = new CustomEvent("close-distance", { detail: { data: "" } });
+    this._eventDetail = {};
+    this._neighbors = [];
+    this._staticNeighbors = [];
+    this._activeHeroContacts = /* @__PURE__ */ new Set();
+    this.pickupEntries = [];
+    this._pickupGrid = /* @__PURE__ */ new Map();
+    this._pickupNeighbors = [];
+    this._gravityAcc = 0;
+    this._gravityForce = -0.015;
+    this._terminalVelocity = -0.5;
+    this._onGround = false;
+  }
+  applyGravity(camPos, camRadius) {
+    this._gravityAcc += this._gravityForce;
+    if (this._gravityAcc < this._terminalVelocity) {
+      this._gravityAcc = this._terminalVelocity;
+    }
+    camPos[1] += this._gravityAcc;
+    this._onGround = false;
+    const camX = camPos[0];
+    const camY = camPos[1];
+    const camZ = camPos[2];
+    this._getNeighborCells(camX, camY, camZ, this._staticGrid, this._staticNeighbors);
+    for (let i = 0; i < this._staticNeighbors.length; i++) {
+      const entry = this._staticNeighbors[i];
+      const fakePos = { x: camPos[0], y: camPos[1], z: camPos[2] };
+      const prevY = fakePos.y;
+      const hit = this.resolveVsStaticCube(fakePos, camRadius, entry);
+      if (hit) {
+        camPos[0] = fakePos.x;
+        camPos[1] = fakePos.y;
+        camPos[2] = fakePos.z;
+        if (fakePos.y > prevY) {
+          this._gravityAcc = 0;
+          this._onGround = true;
+        }
+      }
+    }
+    app.getCamera()?.forceViewUpdate();
+  }
+  register(id2, positionInstance, radius = 1, group = "default") {
+    this.entries.push({ id: id2, pos: positionInstance, radius, group });
+  }
+  registerStatic(id2, pos2, radius = 1, group = "default", half = null) {
+    const h = half ?? { x: radius, y: radius, z: radius };
+    const entry = { id: id2, pos: pos2, radius, group, half: h };
+    this.staticEntries.push(entry);
+    const cs = this.cellSize, y2 = pos2.y ?? 0;
+    for (let cx = Math.floor((pos2.x - h.x) / cs); cx <= Math.floor((pos2.x + h.x) / cs); cx++)
+      for (let cy = Math.floor((y2 - h.y) / cs); cy <= Math.floor((y2 + h.y) / cs); cy++)
+        for (let cz = Math.floor((pos2.z - h.z) / cs); cz <= Math.floor((pos2.z + h.z) / cs); cz++) {
+          const key = `${cx},${cy},${cz}`;
+          let cell = this._staticGrid.get(key);
+          if (!cell) this._staticGrid.set(key, cell = []);
+          cell.push(entry);
+        }
+    return entry;
+  }
+  unregister(id2) {
+    this.entries = this.entries.filter((e) => e.id !== id2);
+    if (this.cameraEntry && this.cameraEntry.id === id2) this.cameraEntry = null;
+  }
+  registerCamera(cameraInstance, radius = 1) {
+    this.cameraEntry = { id: "camera", pos: cameraInstance, radius, group: "camera" };
+  }
+  _cellKey(x2, y2, z) {
+    const cx = Math.floor(x2 / this.cellSize);
+    const cy = Math.floor(y2 / this.cellSize);
+    const cz = Math.floor(z / this.cellSize);
+    return `${cx},${cy},${cz}`;
+  }
+  _buildGrid() {
+    const grid = this._grid;
+    grid.clear();
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i];
+      const key = this._cellKey(e.pos.x, e.pos.y, e.pos.z);
+      let cell = grid.get(key);
+      if (!cell) {
+        cell = [];
+        grid.set(key, cell);
+      }
+      cell.push(e);
+    }
+  }
+  _getNeighborCells(x2, y2, z, grid, out) {
+    out.length = 0;
+    const cx = Math.floor(x2 / this.cellSize);
+    const cy = Math.floor(y2 / this.cellSize);
+    const cz = Math.floor(z / this.cellSize);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const key = `${cx + dx},${cy + dy},${cz + dz}`;
+          const cell = grid.get(key);
+          if (cell) for (let i = 0; i < cell.length; i++) out.push(cell[i]);
+        }
+  }
+  resolveVsStaticCube(entityPos, entityRadius, entry) {
+    const h = entry.half ?? { x: 1, y: 1, z: 1 };
+    const dx = entityPos.x - entry.pos.x;
+    const dy = entityPos.y - entry.pos.y;
+    const dz = entityPos.z - entry.pos.z;
+    const overlapX = entityRadius + h.x - Math.abs(dx);
+    const overlapZ = entityRadius + h.z - Math.abs(dz);
+    if (overlapX <= 0 || overlapZ <= 0) return false;
+    if (entry.group === "floor") {
+      const overlapY = entityRadius + h.y - Math.abs(dy);
+      if (overlapY <= 0) return false;
+      const cubeTop = entry.pos.y + h.y;
+      const entityFeet = entityPos.y - entityRadius;
+      if (entityFeet <= cubeTop) {
+        entityPos.y = cubeTop + entityRadius;
+        return true;
+      }
+      return false;
+    }
+    const camBottom = entityPos.y - entityRadius;
+    const camTop = entityPos.y + entityRadius;
+    const objBottom = entry.pos.y - h.y;
+    const objTop = entry.pos.y + h.y;
+    if (camBottom >= objTop || camTop <= objBottom) return false;
+    const stepHeight = 0.6;
+    if (camBottom >= objTop - stepHeight && camBottom < objTop) {
+      entityPos.y = objTop + entityRadius;
+      return true;
+    }
+    if (overlapX < overlapZ) {
+      entityPos.x += dx < 0 ? -overlapX : overlapX;
+    } else {
+      entityPos.z += dz < 0 ? -overlapZ : overlapZ;
+    }
+    return true;
+  }
+  registerPickup(id2, positionInstance, radius = 0.6, type2 = "energy", amount = 10) {
+    const entry = { id: id2, pos: positionInstance, radius, type: type2, amount, collected: false };
+    this.pickupEntries.push(entry);
+    const key = this._cellKey(positionInstance.x, positionInstance.y ?? 0, positionInstance.z);
+    let cell = this._pickupGrid.get(key);
+    if (!cell) {
+      cell = [];
+      this._pickupGrid.set(key, cell);
+    }
+    cell.push(entry);
+    return entry;
+  }
+  removePickup(entry) {
+    entry.collected = true;
+    const idx = this.pickupEntries.indexOf(entry);
+    if (idx !== -1) this.pickupEntries.splice(idx, 1);
+    const key = this._cellKey(entry.pos.x, entry.pos.y ?? 0, entry.pos.z);
+    const cell = this._pickupGrid.get(key);
+    if (cell) {
+      const ci = cell.indexOf(entry);
+      if (ci !== -1) cell.splice(ci, 1);
+    }
+    app.removeSceneObjectByName(entry.id);
+  }
+  // called from update(), right after applyGravity — cheap, grid-bounded, not O(n)
+  checkPickups(camPos, camRadius) {
+    this._getNeighborCells(camPos[0], camPos[1], camPos[2], this._pickupGrid, this._pickupNeighbors);
+    for (let i = 0; i < this._pickupNeighbors.length; i++) {
+      const entry = this._pickupNeighbors[i];
+      if (entry.collected) continue;
+      const dx = camPos[0] - entry.pos.x;
+      const dy = camPos[1] - entry.pos.y;
+      const dz = camPos[2] - entry.pos.z;
+      const rSum = camRadius + entry.radius;
+      if (dx * dx + dy * dy + dz * dz <= rSum * rSum) {
+        this.removePickup(entry);
+        dispatchEvent(new CustomEvent("pickup-collected", { detail: { entry } }));
+      }
+    }
+  }
+  update() {
+    if (this.cameraEntry) {
+      this.applyGravity(this.cameraEntry.pos, this.cameraEntry.radius);
+      const cam2 = this.cameraEntry;
+      this.checkPickups(cam2.pos, cam2.radius);
+      this._getNeighborCells(cam2.pos[0], cam2.pos[1], cam2.pos[2], this._staticGrid, this._staticNeighbors);
+      for (let i = 0; i < this._staticNeighbors.length; i++) {
+        const entry = this._staticNeighbors[i];
+        if (entry.group === "floor") continue;
+        const fakePos = { x: cam2.pos[0], y: cam2.pos[1], z: cam2.pos[2] };
+        const hit = this.resolveVsStaticCube(fakePos, cam2.radius, entry);
+        if (hit) {
+          cam2.pos[0] = fakePos.x;
+          cam2.pos[1] = fakePos.y;
+          cam2.pos[2] = fakePos.z;
+        }
+      }
+    }
+    this._buildGrid();
+    const n2 = this.entries.length;
+    const heroContacts = /* @__PURE__ */ new Set();
+    for (let i = 0; i < n2; i++) {
+      const A = this.entries[i];
+      this._getNeighborCells(A.pos.x, A.pos.y, A.pos.z, this._grid, this._neighbors);
+      for (let j = 0; j < this._neighbors.length; j++) {
+        const B = this._neighbors[j];
+        if (A === B) continue;
+        const minDist = A.radius + B.radius;
+        if (A.group === B.group) {
+          resolvePairRepulsion3D(A.pos, B.pos, minDist, 1);
+          continue;
+        }
+        if (A.id >= B.id) continue;
+        const dx = A.pos.x - B.pos.x;
+        const dz = A.pos.z - B.pos.z;
+        if (dx * dx + dz * dz > minDist * minDist) continue;
+        const isHeroPair = A.group === "local_hero" && B.group === "enemy" || A.group === "enemy" && B.group === "local_hero";
+        const pairKey = isHeroPair ? `${A.id}|${B.id}` : null;
+        const wasHeroContact = isHeroPair && this._activeHeroContacts.has(pairKey);
+        const testCollide = resolvePairRepulsion3D(A.pos, B.pos, minDist, isHeroPair ? 0.2 : 1);
+        if (testCollide) {
+          if (isHeroPair) heroContacts.add(pairKey);
+          if (!isHeroPair || !wasHeroContact) {
+            this._eventDetail.A = A;
+            this._eventDetail.B = B;
+            this._event1.detail.data = this._eventDetail;
+            dispatchEvent(this._event1);
+          }
+        }
+      }
+    }
+    this._activeHeroContacts = heroContacts;
+  }
+};
+
+// src/engine/buildin/map-creator/map-creator.js
+var MapCreator = class {
+  /**
+   * @param {object} engine   — MatrixEngineWGPU instance
+   * @param {object} m     — pre-loaded cube OBJ mesh (m.cube)
+   * @param {object} collision — CollisionSystem instance
+   * @param {object} [opts]
+   * @param {string} [opts.wallTexture]   — path to wall texture
+   * @param {string} [opts.floorTexture]  — path to floor texture
+   * @param {string} [opts.ceilTexture]   — path to ceiling texture
+   */
+  constructor(engine, m, collision, opts = {}, mapParams2 = {
+    zombie: {
+      startUpPositions: {
+        south: [-20, 0.2, 20],
+        p1: [-8.35, 0.2, 4.56],
+        p2: [8.35, 0.2, 4.56],
+        p3: [4.35, 0.2, 4.56],
+        north: [20, 0.2, -20]
+      }
+    },
+    collectItems: []
+  }) {
+    this.engine = engine;
+    this.meshes = m;
+    this.collision = collision;
+    this._wallTex = opts.wallTexture || "./res/textures/blankgray2.webp";
+    this._floorTex = opts.floorTexture || "./res/textures/blankgray2.webp";
+    this._ceilTex = opts.ceilTexture || "./res/textures/blankgray2.webp";
+    this._pillarDecorationTex = opts.pillarDecorationTex || "./res/meshes/obj/modelpack19/hang2/512/hang2.webp";
+    this._pDecorationEnabled = opts.pillarDecoration || false;
+    this.pillarsFlame = opts.pillarsFlame || false;
+    this.shadowsCast = opts.shadowsCast || true;
+    this._uid = 0;
+    this.mapParams = mapParams2;
+    this.addMapItems();
+  }
+  _id(prefix) {
+    return `${prefix}_${this._uid++}`;
+  }
+  _floor(name2, pos2, width, depth, uvShema = false) {
+    return this._block(name2, pos2, [width, 0.2, depth], this._floorTex, "standard", true, 0.1, "floor", uvShema);
+  }
+  _ceil(name2, pos2, width, depth) {
+    return this._block(name2, pos2, [width, 0.2, depth], this._ceilTex, "standard", false, 0, "floor");
+  }
+  _block(name2, pos2, scale4, tex, mat2 = "standard", registerCollision = true, collisionRadius = 1, group = "walls", uvShema = false, effects = false) {
+    const meshScale = 2;
+    const obj2 = this.engine.addMeshObj({
+      shadowsCast: this.shadowsCast,
+      material: { type: mat2, shared: true },
+      position: pos2,
+      scale: [scale4[0] / meshScale, scale4[1] / meshScale, scale4[2] / meshScale],
+      texturesPaths: [tex],
+      name: name2,
+      mesh: this.meshes.cube,
+      physics: { enabled: false, mass: 0, geometry: "Cube" },
+      raycast: { enabled: true, radius: 1 },
+      pointerEffect: {
+        enabled: effects
+      }
+    });
+    if (uvShema !== false) {
+      obj2.setUVScale(uvShema[0], uvShema[1]);
+    }
+    if (effects === true) {
+      setTimeout(() => {
+        if (!obj2.effects) obj2.effects = {};
+        obj2.effects.flameEmitter = new FlameEmitter(app.device, "rgba16float", 20, app.cameraBuffer);
+        obj2.effects.flameEmitter.recreateVertexDataFromData([
+          -2.5825,
+          0.2112,
+          0.4249,
+          0.4724,
+          2.38,
+          3.01,
+          -2.379,
+          -3.46
+        ]);
+      }, 250);
+    }
+    if (registerCollision) {
+      this.collision.registerStatic(name2, pos2, collisionRadius, group, {
+        x: scale4[0] / 2,
+        y: scale4[1] / 2,
+        z: scale4[2] / 2
+      });
+    }
+    return obj2;
+  }
+  _pillarDecoration(name2, pos2, scale4, tex, mat2 = "standard", registerCollision = true, collisionRadius = 1, group = "walls", uvShema = false, effects = false) {
+    const meshScale = 2;
+    const obj2 = this.engine.addMeshObj({
+      shadowsCast: this.shadowsCast,
+      material: { type: mat2, shared: true },
+      position: pos2,
+      scale: [scale4[0] / meshScale, scale4[1] / meshScale, scale4[2] / meshScale],
+      texturesPaths: [this._pillarDecorationTex],
+      name: name2,
+      mesh: this.meshes.hang2,
+      physics: { enabled: false, mass: 0, geometry: "Cube" },
+      raycast: { enabled: false, radius: 1 },
+      pointerEffect: {
+        enabled: effects
+      }
+    });
+    if (uvShema !== false) {
+      obj2.setUVScale(uvShema[0], uvShema[1]);
+    }
+    if (effects === true) {
+      setTimeout(() => {
+        if (!obj2.effects) obj2.effects = {};
+        obj2.effects.flameEmitter = new FlameEmitter(app.device, "rgba16float", 20, app.cameraBuffer);
+        obj2.effects.flameEmitter.recreateVertexDataCrazzy(1);
+        obj2.effects.flameEmitter.rotSpeed = 0.1;
+        obj2.effects.flameEmitter.setIntensity(randomIntFromTo(5, 10));
+        obj2.effects.flameEmitter.instanceTargets.forEach((e) => {
+          e.currentScale = [0.5, 4, 0.5];
+        });
+        obj2.effects.flameEmitter.instanceTargets.forEach((p, i, array) => {
+          array[i].color = [randomIntFromTo(7, 20), randomIntFromTo(0, 2), randomIntFromTo(0, 2), 1];
+        });
+      }, 250);
+    }
+    return obj2;
+  }
+  /**
+   * Create a box room.
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} opts.origin   — bottom-center of the room
+   * @param {number}  opts.width    — X extent
+   * @param {number}  opts.depth    — Z extent
+   * @param {number}  opts.height   — wall height
+   * @param {number}  [opts.wallThickness=0.4]
+   * @param {boolean} [opts.roof=true]
+   * @param {boolean} [opts.floor=true]
+   * @param {string[]} [opts.doors=[]]  — sides with door openings: '+x'|'-x'|'+z'|'-z'
+   * @param {number}  [opts.doorWidth=2]
+   * @param {string}  [opts.tag='room']
+   * @returns {{ walls: object[], floor: object|null, ceil: object|null }}
+   */
+  createRoom(opts) {
+    const {
+      origin,
+      width,
+      depth,
+      height,
+      wallThickness = 0.4,
+      roof = true,
+      floor: floor2 = true,
+      doors = [],
+      doorWidth = 2,
+      tag = "room"
+    } = opts;
+    let { uvShema = false } = opts;
+    const { x: x2, y: y2, z } = origin;
+    const hw = width / 2;
+    const hd = depth / 2;
+    const wy = y2 + height / 2;
+    const t2 = wallThickness;
+    const results = { walls: [], doors: [], floor: null, ceil: null };
+    const hasDoor = (side) => doors.includes(side);
+    const xWallDepth = depth - t2 * 2;
+    const zWallWidth = width - t2 * 2;
+    const corners = [
+      { x: x2 + hw - t2 / 2, z: z + hd - t2 / 2 },
+      { x: x2 + hw - t2 / 2, z: z - hd + t2 / 2 },
+      { x: x2 - hw + t2 / 2, z: z + hd - t2 / 2 },
+      { x: x2 - hw + t2 / 2, z: z - hd + t2 / 2 }
+    ];
+    for (const c of corners) {
+      results.walls.push(this._block(
+        this._id(`${tag}_corner`),
+        { x: c.x, y: wy, z: c.z },
+        [t2, height, t2],
+        this._wallTex,
+        "standard",
+        true,
+        t2
+      ));
+    }
+    {
+      const wx = x2 + hw - t2 / 2;
+      if (hasDoor("+x")) {
+        this._dooredWall(tag, wx, wy, z, "x", xWallDepth, height, doorWidth, t2, results.walls);
+      } else {
+        results.walls.push(this._block(this._id(`${tag}_wall+x`), { x: wx, y: wy, z }, [t2, height, xWallDepth], this._wallTex, "standard", true, t2));
+      }
+    }
+    {
+      const wx = x2 - hw + t2 / 2;
+      if (hasDoor("-x")) {
+        this._dooredWall(tag, wx, wy, z, "x", xWallDepth, height, doorWidth, t2, results.walls);
+      } else {
+        results.walls.push(this._block(this._id(`${tag}_wall-x`), { x: wx, y: wy, z }, [t2, height, xWallDepth], this._wallTex, "standard", true, t2));
+      }
+    }
+    {
+      const wz = z + hd - t2 / 2;
+      if (hasDoor("+z")) {
+        this._dooredWall(tag, x2, wy, wz, "z", zWallWidth, height, doorWidth, t2, results.walls);
+      } else {
+        results.walls.push(this._block(this._id(`${tag}_wall+z`), { x: x2, y: wy, z: wz }, [zWallWidth, height, t2], this._wallTex, "standard", true, t2));
+      }
+    }
+    {
+      const wz = z - hd + t2 / 2;
+      if (hasDoor("-z")) {
+        this._dooredWall(tag, x2, wy, wz, "z", zWallWidth, height, doorWidth, t2, results.walls);
+      } else {
+        results.walls.push(this._block(this._id(`${tag}_wall-z`), { x: x2, y: wy, z: wz }, [zWallWidth, height, t2], this._wallTex, "standard", true, t2));
+      }
+    }
+    if (floor2) {
+      results.floor = this._floor(this._id(`${tag}_floor`), { x: x2, y: y2, z }, width, depth, uvShema);
+    }
+    if (roof) {
+      results.ceil = this._ceil(this._id(`${tag}_ceil`), { x: x2, y: y2 + height, z }, width, depth, uvShema = false);
+    }
+    return results;
+  }
+  /**
+   * Internal: build a wall face with a centred door opening.
+   *
+   * Produces:
+   *   - left wall segment   (static collision)
+   *   - right wall segment  (static collision)
+   *   - lintel above gap    (static collision)
+   *   - door panel          (static collision, named `<tag>_door_<uid>`)
+   *                          Translate/remove it from code to open/close.
+   *
+   * @returns {{ door: object, lintel: object }}  named refs for runtime control
+   */
+  _dooredWall(tag, cx, cy, cz, axis, wallLen, wallH, doorW, wallT, outArr) {
+    const doorH = Math.min(wallH * 0.75, wallH - 0.4);
+    const lintelH = wallH - doorH;
+    const halfLen = wallLen / 2;
+    const leftLen = halfLen - doorW / 2;
+    const rightLen = halfLen - doorW / 2;
+    const makePos = (along, perp) => axis === "x" ? { x: cx, y: perp, z: along } : { x: along, y: perp, z: cz };
+    const makeScale = (len2, h) => axis === "x" ? [wallT, h, len2] : [len2, h, wallT];
+    const doorMidH = cy - wallH / 2 + doorH / 2;
+    const lintelY = cy + wallH / 2 - lintelH / 2;
+    const leftCenter = (axis === "x" ? cz : cx) - halfLen + leftLen / 2;
+    const rightCenter = (axis === "x" ? cz : cx) + halfLen - rightLen / 2;
+    const doorCenter = axis === "x" ? cz : cx;
+    if (leftLen > 0.01) {
+      outArr.push(this._block(
+        this._id(`${tag}_wl`),
+        makePos(leftCenter, doorMidH),
+        makeScale(leftLen, doorH),
+        this._wallTex,
+        "standard",
+        true,
+        wallT
+      ));
+    }
+    if (rightLen > 0.01) {
+      outArr.push(this._block(
+        this._id(`${tag}_wr`),
+        makePos(rightCenter, doorMidH),
+        makeScale(rightLen, doorH),
+        this._wallTex,
+        "standard",
+        true,
+        wallT
+      ));
+    }
+    outArr.push(this._block(
+      this._id(`${tag}_lintel`),
+      makePos(doorCenter, lintelY),
+      makeScale(wallLen, lintelH),
+      this._wallTex,
+      "standard",
+      false,
+      wallT
+    ));
+    return {};
+  }
+  /**
+   * Create a straight tunnel between two points (axis-aligned only).
+   * For diagonal tunnels, chain two calls with a corner room.
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} opts.from
+   * @param {{x,y,z}} opts.to
+   * @param {number}  opts.width   — tunnel inner width (the non-travel axis)
+   * @param {number}  opts.height  — tunnel inner height
+   * @param {boolean} [opts.roof=true]
+   * @param {string}  [opts.tag='tunnel']
+   * @returns {{ walls: object[] }}
+   */
+  createTunnel(opts) {
+    const { from, to, width, height, roof = true, tag = "tunnel" } = opts;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const dy = to.y - from.y;
+    const alongX = Math.abs(dx) >= Math.abs(dz);
+    const len2 = alongX ? Math.abs(dx) : Math.abs(dz);
+    const cx = (from.x + to.x) / 2;
+    const cy = (from.y + to.y) / 2;
+    const cz = (from.z + to.z) / 2;
+    const mh = height / 2;
+    const hw = width / 2;
+    const results = { walls: [] };
+    if (alongX) {
+      const wallY = cy + mh;
+      results.walls.push(this._block(this._id(`${tag}_s1`), { x: cx, y: wallY, z: cz - hw }, [len2, height, 0.3], this._wallTex));
+      results.walls.push(this._block(this._id(`${tag}_s2`), { x: cx, y: wallY, z: cz + hw }, [len2, height, 0.3], this._wallTex));
+      if (roof) {
+        results.walls.push(this._ceil(
+          this._id(`${tag}_roof`),
+          { x: cx, y: from.y + height, z: cz },
+          // ← from.y + height, not cy + height
+          len2,
+          width
+        ));
+      }
+      results.walls.push(this._floor(this._id(`${tag}_floor`), { x: cx, y: cy, z: cz }, len2, width));
+    } else {
+      const wallY = cy + mh;
+      results.walls.push(this._block(this._id(`${tag}_s1`), { x: cx - hw, y: wallY, z: cz }, [0.3, height, len2], this._wallTex));
+      results.walls.push(this._block(this._id(`${tag}_s2`), { x: cx + hw, y: wallY, z: cz }, [0.3, height, len2], this._wallTex));
+      if (roof) {
+        results.walls.push(this._ceil(
+          this._id(`${tag}_roof`),
+          { x: cx, y: from.y + height, z: cz },
+          // ← from.y + height, not cy + height
+          len2,
+          width
+        ));
+      }
+      results.walls.push(this._floor(this._id(`${tag}_floor`), { x: cx, y: cy, z: cz }, width, len2));
+    }
+    return results;
+  }
+  /**
+   * Create a stair run connecting two Y levels.
+   * Stairs travel along X or Z. Each step is one cube-block.
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} opts.origin    — bottom-start corner
+   * @param {'x'|'z'} [opts.axis='x'] — travel direction
+   * @param {number}  opts.steps     — number of steps
+   * @param {number}  [opts.stepW=1.5] — step width (perpendicular)
+   * @param {number}  [opts.stepH=0.4] — riser height
+   * @param {number}  [opts.stepD=0.8] — tread depth
+   * @param {boolean} [opts.walls=true] — side walls
+   * @param {boolean} [opts.roof=false]
+   * @param {string}  [opts.tag='stair']
+   * @returns {{ steps: object[], walls: object[] }}
+   */
+  createStairs(opts) {
+    const {
+      origin,
+      steps,
+      axis = "x",
+      stepW = 1.5,
+      stepH = 0.4,
+      stepD = 0.8,
+      walls = true,
+      roof = false,
+      tag = "stair"
+    } = opts;
+    let { uvShema = false } = opts;
+    const results = { steps: [], walls: [] };
+    let { x: x2, y: y2, z } = origin;
+    for (let i = 0; i < steps; i++) {
+      const stepY = y2 + i * stepH + stepH / 2;
+      const stepCx = axis === "x" ? x2 + i * stepD + stepD / 2 : x2;
+      const stepCz = axis === "z" ? z + i * stepD + stepD / 2 : z;
+      const scaleX = axis === "x" ? stepD : stepW;
+      const scaleZ = axis === "z" ? stepD : stepW;
+      const s = this._block(
+        this._id(`${tag}_step`),
+        { x: stepCx, y: stepY, z: stepCz },
+        [scaleX, stepH, scaleZ],
+        this._wallTex,
+        "standard",
+        true,
+        0.5,
+        void 0,
+        uvShema
+      );
+      results.steps.push(s);
+    }
+    if (walls) {
+      const totalLen = steps * stepD;
+      const totalH = steps * stepH;
+      const wallY = y2 + totalH / 2;
+      const midAlong = (axis === "x" ? x2 : z) + totalLen / 2;
+      const hw = stepW / 2;
+      if (axis === "x") {
+        results.walls.push(this._block(
+          this._id(`${tag}_sw1`),
+          { x: midAlong, y: wallY, z: z - hw - 0.2 },
+          [totalLen, totalH + stepH, 0.3],
+          this._wallTex,
+          void 0,
+          void 0,
+          void 0,
+          void 0,
+          uvShema
+        ));
+        results.walls.push(this._block(this._id(`${tag}_sw2`), { x: midAlong, y: wallY, z: z + hw + 0.2 }, [totalLen, totalH + stepH, 0.3], this._wallTex, void 0, void 0, void 0, void 0, uvShema));
+      } else {
+        results.walls.push(this._block(this._id(`${tag}_sw1`), { x: x2 - hw - 0.2, y: wallY, z: midAlong }, [0.3, totalH + stepH, totalLen], this._wallTex, void 0, void 0, void 0, void 0, uvShema));
+        results.walls.push(this._block(this._id(`${tag}_sw2`), { x: x2 + hw + 0.2, y: wallY, z: midAlong }, [0.3, totalH + stepH, totalLen], this._wallTex, void 0, void 0, void 0, void 0, uvShema));
+      }
+    }
+    return results;
+  }
+  /**
+   * random pillar cover, and optional crates/blocks.
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} opts.origin
+   * @param {number}  opts.width
+   * @param {number}  opts.depth
+   * @param {number}  [opts.wallHeight=2]
+   * @param {number}  [opts.pillars=6]     — number of interior pillars
+   * @param {number}  [opts.pillarH=3]     — pillar height
+   * @param {number}  [opts.covers=4]      — low cover blocks
+   * @param {boolean} [opts.roof=false]
+   * @param {string[]} [opts.doors=['+x','-x','+z','-z']]
+   * @param {string}  [opts.tag='arena']
+   */
+  createFightArena(opts) {
+    const {
+      origin,
+      width,
+      depth,
+      wallHeight = 2,
+      pillars = 6,
+      pillarH = 3,
+      pillarMargin = 4,
+      covers = 4,
+      roof = false,
+      doors = ["+x", "-z"],
+      tag = "arena"
+    } = opts;
+    let { uvShema = false } = opts;
+    const roomResult = this.createRoom({
+      origin,
+      width,
+      depth,
+      height: wallHeight,
+      roof,
+      doors,
+      doorWidth: 3.5,
+      uvShema,
+      tag
+    });
+    const { x: x2, y: y2, z } = origin;
+    const results = { ...roomResult, pillars: [], covers: [] };
+    const pillarsPerSide = Math.round(Math.sqrt(pillars));
+    const marginX = (width - 2 * pillarMargin) / (pillarsPerSide - 1);
+    const marginZ = (depth - 2 * pillarMargin) / (pillarsPerSide - 1);
+    let _MAX = isMobile() === true ? 1 : 5;
+    for (let row2 = 0; row2 < pillarsPerSide; row2++) {
+      for (let col = 0; col < pillarsPerSide; col++) {
+        const px = x2 - width / 2 + pillarMargin + col * marginX;
+        const pz = z - depth / 2 + pillarMargin + row2 * marginZ;
+        results.pillars.push(this._block(
+          this._id(`${tag}_pillar`),
+          { x: px, y: y2 + pillarH / 2, z: pz },
+          [0.6, pillarH, 0.6],
+          this._wallTex,
+          "standard",
+          true,
+          void 0,
+          void 0,
+          void 0,
+          this.pillarsFlame
+        ));
+        if (this._pDecorationEnabled === true && randomIntFromTo(0, 10) < _MAX) results.pillars.push(this._pillarDecoration(
+          this._id(`${tag}_pillarDec`),
+          { x: px, y: y2 + 2.6, z: pz + 0.4 },
+          [0.6, 0.6, 0.6],
+          this._wallTex,
+          "standard",
+          true,
+          void 0,
+          void 0,
+          void 0,
+          true
+        ));
+      }
+    }
+    for (let i = 0; i < covers; i++) {
+      const t2 = (i * 0.31 + 0.15) % 1;
+      const t22 = (i * 0.67 + 0.4) % 1;
+      const cx = x2 + (t2 - 0.5) * (width - 4);
+      const cz = z + (t22 - 0.5) * (depth - 4);
+      results.covers.push(this._block(
+        this._id(`${tag}_cover`),
+        { x: cx, y: y2 + 0.6, z: cz },
+        [1.5, 1.2, 1.5],
+        this._floorTex,
+        "standard",
+        true
+      ));
+    }
+    return results;
+  }
+  /**
+   * Create a 2-D maze on a horizontal plane at a given Y level.
+   * Uses recursive DFS — same algorithm as the original example.
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} opts.origin    — bottom-left world position
+   * @param {number}  opts.mazeSize  — grid cells (forced odd)
+   * @param {number}  [opts.spacing=2]
+   * @param {number}  [opts.wallHeight=3]
+   * @param {boolean} [opts.roof=false]
+   * @param {string}  [opts.tag='maze']
+   * @returns {{ walls: object[], entrance: {x,z}, exit: {x,z} }}
+   */
+  createMazeLayer(opts) {
+    let {
+      origin,
+      mazeSize,
+      spacing: spacing2 = 2,
+      wallHeight = 3,
+      roof = false,
+      tag = "maze"
+    } = opts;
+    if (mazeSize % 2 === 0) mazeSize += 1;
+    const { x: ox, y: oy, z: oz } = origin;
+    const grid = Array(mazeSize).fill(null).map(() => Array(mazeSize).fill(0));
+    const walk = (x2, y2) => {
+      grid[y2][x2] = 1;
+      const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]].sort(() => Math.random() - 0.5);
+      for (const [dx, dy] of dirs) {
+        const nx = x2 + dx * 2, ny = y2 + dy * 2;
+        if (nx >= 0 && nx < mazeSize && ny >= 0 && ny < mazeSize && grid[ny][nx] === 0) {
+          grid[y2 + dy][x2 + dx] = 1;
+          walk(nx, ny);
+        }
+      }
+    };
+    walk(1, 1);
+    for (let i = 0; i < mazeSize; i++) {
+      grid[0][i] = grid[mazeSize - 1][i] = grid[i][0] = grid[i][mazeSize - 1] = 0;
+    }
+    grid[1][0] = 1;
+    grid[mazeSize - 2][mazeSize - 1] = 1;
+    const results = { walls: [] };
+    const wallY = oy + wallHeight / 2;
+    for (let gy = 0; gy < mazeSize; gy++) {
+      for (let gx = 0; gx < mazeSize; gx++) {
+        if (grid[gy][gx] === 0) {
+          const wx = ox + gx * spacing2;
+          const wz = oz + gy * spacing2;
+          const w = this._block(
+            this._id(`${tag}_w`),
+            { x: wx, y: wallY, z: wz },
+            [1, wallHeight, 1],
+            this._wallTex,
+            "standard",
+            true,
+            1.1
+          );
+          results.walls.push(w);
+        }
+      }
+    }
+    const totalW = mazeSize * spacing2;
+    this._floor(
+      this._id(`${tag}_floor`),
+      { x: ox + totalW / 2 - spacing2 / 2, y: oy, z: oz + totalW / 2 - spacing2 / 2 },
+      totalW,
+      totalW
+    );
+    if (roof) {
+      this._ceil(
+        this._id(`${tag}_ceil`),
+        { x: ox + totalW / 2 - spacing2 / 2, y: oy + wallHeight, z: oz + totalW / 2 - spacing2 / 2 },
+        totalW,
+        totalW
+      );
+    }
+    results.entrance = {
+      x: ox,
+      z: oz + 1 * spacing2
+    };
+    results.exit = {
+      x: ox + (mazeSize - 1) * spacing2,
+      z: oz + (mazeSize - 2) * spacing2
+    };
+    return results;
+  }
+  /**
+   * Create multiple stacked maze levels connected by stair runs.
+   * Each level is a full DFS maze. Stairs are placed at the exit
+   * of each layer connecting it to the entrance of the next.
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} opts.origin
+   * @param {number}  opts.levels         — number of floors
+   * @param {number}  opts.mazeSize       — grid cells per layer
+   * @param {number}  [opts.spacing=2]    — cell world-space spacing
+   * @param {number}  [opts.wallHeight=3] — height of each layer's walls
+   * @param {number}  [opts.levelGap=1]   — extra gap between floor ceiling and next floor
+   * @param {number}  [opts.stairSteps=6] — steps per stairwell
+   * @param {boolean} [opts.roofLevels=false] — put a ceiling on each level except top
+   * @returns {{ layers: object[], stairs: object[] }}
+   */
+  createMultiLevelMaze(opts) {
+    const {
+      origin,
+      levels: levels2 = 3,
+      mazeSize = 15,
+      spacing: spacing2 = 1,
+      wallHeight = 3,
+      levelGap = 1,
+      stairSteps = 6,
+      roofLevels = false
+    } = opts;
+    const results = { layers: [], stairs: [] };
+    const stepH = 0.4;
+    const layerH = wallHeight + levelGap;
+    for (let lvl = 0; lvl < levels2; lvl++) {
+      const y2 = origin.y + lvl * layerH;
+      const layer = this.createMazeLayer({
+        origin: { x: origin.x, y: y2, z: origin.z },
+        mazeSize,
+        spacing: spacing2,
+        wallHeight,
+        roof: roofLevels && lvl < levels2 - 1,
+        tag: `lvl${lvl}_maze`
+      });
+      results.layers.push(layer);
+      if (lvl < levels2 - 1) {
+        const stairOrigin = {
+          x: layer.exit.x + spacing2 - 1,
+          y: y2,
+          z: layer.exit.z
+        };
+        const stair = this.createStairs({
+          origin: stairOrigin,
+          axis: "x",
+          steps: stairSteps,
+          stepW: 2.5,
+          stepH,
+          stepD: 0.8,
+          walls: true,
+          roof: false,
+          uvShema: [6, 3],
+          tag: `stair_lvl${lvl}`
+        });
+        results.stairs.push(stair);
+      }
+    }
+    return results;
+  }
+  /**
+   * Layout:
+   *   entrance tunnel → fight arena → maze layer → (optional) multi-level maze
+   *
+   * @param {object} opts
+   * @param {{x,y,z}} [opts.origin={x:0,y:0,z:0}]
+   * @param {boolean} [opts.multiLevel=true]
+   * @param {number}  [opts.mazeLevels=2]
+   * @param {number}  [opts.mazeSize=19]
+   * @returns {object}  all created geometry groups
+   */
+  createFPSMapCompound(opts = {}) {
+    const {
+      origin = { x: 0, y: 0, z: 0 },
+      multiLevel = true,
+      mazeLevels = 2,
+      mazeSize = 19
+    } = opts;
+    const all = {};
+    all.entranceTunnel = this.createTunnel({
+      from: { x: origin.x - 10, y: origin.y, z: origin.z },
+      to: { x: origin.x, y: origin.y, z: origin.z },
+      width: 2.5,
+      height: 3.5,
+      tag: "entry_tunnel"
+    });
+    all.arena = this.createFightArena({
+      origin: { x: origin.x + 15, y: origin.y, z: origin.z },
+      width: 20,
+      depth: 20,
+      wallHeight: 2.5,
+      pillars: 8,
+      pillarH: 4,
+      covers: 5,
+      doors: ["-x", "+z"],
+      tag: "main_arena"
+    });
+    all.linkTunnel = this.createTunnel({
+      from: { x: origin.x + 25, y: origin.y, z: origin.z + 10 },
+      to: { x: origin.x + 25, y: origin.y, z: origin.z + 20 },
+      width: 2,
+      height: 3,
+      tag: "link_tunnel"
+    });
+    if (multiLevel) {
+      all.mazeSection = this.createMultiLevelMaze({
+        origin: { x: origin.x + 10, y: origin.y, z: origin.z + 22 },
+        levels: mazeLevels,
+        mazeSize,
+        spacing: 2,
+        wallHeight: 3,
+        levelGap: 1,
+        stairSteps: 8,
+        roofLevels: true
+      });
+    } else {
+      all.mazeSection = this.createMazeLayer({
+        origin: { x: origin.x + 10, y: origin.y, z: origin.z + 22 },
+        mazeSize,
+        spacing: 2,
+        wallHeight: 3
+      });
+    }
+    return all;
+  }
+  addMapItems() {
+    this.mapParams.collectItems.forEach((item) => {
+      if (item.type === "energy") {
+        const meshScale = 2;
+        const nName = item.type + item.id;
+        const obj2 = app.addMeshObj({
+          shadowsCast: true,
+          material: { type: "standard", shared: false },
+          position: item.position,
+          rotationSpeed: { x: 0, y: 1, z: 0 },
+          scale: [item.scale[0] / meshScale, item.scale[1] / meshScale, item.scale[2] / meshScale],
+          texturesPaths: [item.tex],
+          name: nName,
+          mesh: this.meshes.energyItem,
+          physics: { enabled: false, mass: 0, geometry: "Cube" },
+          raycast: { enabled: true, radius: 1 },
+          pointerEffect: { enabled: true }
+        });
+        app.collisionSystem.registerPickup(nName, item.position, item.radius, item.type, item.amount);
+        setTimeout(() => {
+          obj2.setBlend(0.85);
+          obj2.setupMaterialPBR([12, 4, 1], 2, 0.1, 0.1);
+          if (!obj2.effects) obj2.effects = {};
+          obj2.effects.kaleBullet1 = new FlameEffect(app.device, "rgba16float", "rgba16float", FlamePresets.bonfire, app.cameraBuffer);
+          obj2.effects.kaleBullet1.setGeometry(geometryTypes.ring, 2);
+          obj2.effects.kaleBullet1.speed = 5;
+          obj2.effects.kaleBullet1.intensity = 40;
+        }, 350);
+      } else if (item.type === "ammo") {
+        const meshScale = 2 + 1;
+        const nName = item.type + item.id;
+        const obj_ = app.addMeshObj({
+          shadowsCast: true,
+          material: { type: "standard", shared: false },
+          position: item.position,
+          rotationSpeed: { x: 0, y: 1, z: 0 },
+          rotation: { x: 0, y: 0, z: 0 },
+          scale: [item.scale[0] / meshScale, item.scale[1] / meshScale, item.scale[2] / meshScale],
+          texturesPaths: [item.tex],
+          useBlend: true,
+          name: nName,
+          mesh: this.meshes.ammo,
+          physics: { enabled: false, mass: 0, geometry: "Cube" },
+          raycast: { enabled: true, radius: 1 },
+          pointerEffect: { enabled: true }
+        });
+        app.collisionSystem.registerPickup(nName, item.position, item.radius, item.type, item.amount);
+      } else if (item.type === "armor") {
+        const meshScale = 2;
+        const nName = item.type + item.id;
+        const obj_ = app.addMeshObj({
+          shadowsCast: true,
+          material: { type: "standard", shared: false },
+          position: item.position,
+          rotationSpeed: { x: 0, y: 2, z: 0 },
+          scale: [item.scale[0] / meshScale, item.scale[1] / meshScale, item.scale[2] / meshScale],
+          texturesPaths: [item.tex],
+          useBlend: true,
+          name: nName,
+          mesh: this.meshes.armor,
+          physics: { enabled: false, mass: 0, geometry: "Cube" },
+          raycast: { enabled: true, radius: 1 },
+          pointerEffect: { enabled: true }
+        });
+        app.collisionSystem.registerPickup(nName, item.position, item.radius, item.type, item.amount);
+        setTimeout(() => {
+          obj_.setBlend(0.5);
+          if (!obj_.effects) obj_.effects = {};
+          obj_.effects.kaleBullet1 = new FlameEffect(app.device, "rgba16float", "rgba16float", FlamePresets.torch, app.cameraBuffer);
+          obj_.effects.kaleBullet1.setScale(0.5);
+          obj_.effects.kaleBullet1.speed = 5;
+          obj_.effects.kaleBullet1.intensity = 40;
+        }, 350);
+      }
+    });
+  }
+  respawnMapItem(type2, id2) {
+    this.mapParams.collectItems.forEach((item) => {
+      if (item.type === "energy" && type2 === "energy") {
+        const nName = item.type + item.id;
+        if (id2 !== nName) return;
+        const meshScale = 2;
+        const obj2 = app.addMeshObj({
+          shadowsCast: true,
+          material: { type: "standard", shared: false },
+          position: item.position,
+          rotationSpeed: { x: 0, y: 1, z: 0 },
+          scale: [item.scale[0] / meshScale, item.scale[1] / meshScale, item.scale[2] / meshScale],
+          texturesPaths: [item.tex],
+          name: nName,
+          mesh: this.meshes.energyItem,
+          physics: { enabled: false, mass: 0, geometry: "Cube" },
+          raycast: { enabled: true, radius: 1 },
+          pointerEffect: { enabled: true }
+        });
+        app.collisionSystem.registerPickup(nName, item.position, item.radius, item.type, item.amount);
+        setTimeout(() => {
+          obj2.setBlend(0.85);
+          obj2.setupMaterialPBR([12, 4, 1], 2, 0.1, 0.1);
+          if (!obj2.effects) obj2.effects = {};
+          obj2.effects.kaleBullet1 = new FlameEffect(app.device, "rgba16float", "rgba16float", FlamePresets.bonfire, app.cameraBuffer);
+          obj2.effects.kaleBullet1.setGeometry(geometryTypes.ring, 2);
+          obj2.effects.kaleBullet1.speed = 5;
+          obj2.effects.kaleBullet1.intensity = 40;
+        }, 350);
+      } else if (item.type === "ammo" && type2 === "ammo") {
+        const nName = item.type + item.id;
+        if (id2 !== nName) return;
+        const meshScale = 2 + 1;
+        const obj_ = app.addMeshObj({
+          shadowsCast: true,
+          material: { type: "standard", shared: false },
+          position: item.position,
+          rotationSpeed: { x: 0, y: 1, z: 0 },
+          rotation: { x: 0, y: 0, z: 0 },
+          scale: [item.scale[0] / meshScale, item.scale[1] / meshScale, item.scale[2] / meshScale],
+          texturesPaths: [item.tex],
+          useBlend: true,
+          name: nName,
+          mesh: this.meshes.ammo,
+          physics: { enabled: false, mass: 0, geometry: "Cube" },
+          raycast: { enabled: true, radius: 1 },
+          pointerEffect: { enabled: true }
+        });
+        app.collisionSystem.registerPickup(nName, item.position, item.radius, item.type, item.amount);
+      } else if (item.type === "armor" && type2 === "armor") {
+        const nName = item.type + item.id;
+        if (id2 !== nName) return;
+        const meshScale = 2;
+        const obj_ = app.addMeshObj({
+          shadowsCast: true,
+          material: { type: "standard", shared: false },
+          position: item.position,
+          rotationSpeed: { x: 0, y: 2, z: 0 },
+          scale: [item.scale[0] / meshScale, item.scale[1] / meshScale, item.scale[2] / meshScale],
+          texturesPaths: [item.tex],
+          useBlend: true,
+          name: nName,
+          mesh: this.meshes.armor,
+          physics: { enabled: false, mass: 0, geometry: "Cube" },
+          raycast: { enabled: true, radius: 1 },
+          pointerEffect: { enabled: true }
+        });
+        app.collisionSystem.registerPickup(nName, item.position, item.radius, item.type, item.amount);
+        setTimeout(() => {
+          obj_.setBlend(0.5);
+          if (!obj_.effects) obj_.effects = {};
+          obj_.effects.kaleBullet1 = new FlameEffect(app.device, "rgba16float", "rgba16float", FlamePresets.torch, app.cameraBuffer);
+          obj_.effects.kaleBullet1.setScale(0.5);
+          obj_.effects.kaleBullet1.speed = 5;
+          obj_.effects.kaleBullet1.intensity = 40;
+        }, 350);
+      }
+    });
+  }
+};
+
+// src/engine/procedures/fps-projectile.js
+var ProjectileSystem = class {
+  /**
+   * @param {object} engine       — MatrixEngineWGPU instance
+   * @param {object} mesh         — cube mesh for projectile/decal visuals
+   * @param {object} collision    — CollisionSystem instance
+   * @param {object} [opts]
+   * @param {number} [opts.projectileSpeed=0.8]
+   * @param {number} [opts.projectileLifetime=3000]  — ms before auto-despawn
+   * @param {number} [opts.projectileScale=0.15]
+   * @param {string} [opts.projectileTex]
+   * @param {string} [opts.decalTex]
+   * @param {number} [opts.decalSize=0.4]
+   * @param {number} [opts.decalLifetime=2000]
+   * @param {Function} [opts.onHitscanHit]    — callback(hitPoint, normal, reflect, entry)
+   * @param {Function} [opts.onProjectileHit] — callback(hitPoint, normal, entry)
+   */
+  constructor(engine, mesh, collision, opts = {}) {
+    this.engine = engine;
+    this.mesh = mesh;
+    this.collision = collision;
+    this.cam = this.engine.getCamera();
+    this._speed = opts.projectileSpeed ?? 1;
+    this._lifetime = opts.projectileLifetime ?? 4e3;
+    this._scale = opts.projectileScale ?? 0.25;
+    this._tex = opts.projectileTex ?? "https://unpkg.com/matrix-engine-wgpu@latest/public/res/textures/shooter/decal.webp";
+    this._decalTex = opts.decalTex ?? "https://unpkg.com/matrix-engine-wgpu@latest/public/res/textures/shooter/decal.webp";
+    this._decalSize = opts.decalSize ?? 0.2;
+    this._decalLifetime = opts.decalLifetime ?? 2e3;
+    this.onHitscanHit = opts.onHitscanHit ?? null;
+    this.onProjectileHit = opts.onProjectileHit ?? null;
+    this._projectiles = [];
+    this._uid = 0;
+    this._maxDecals = opts.maxDecals ?? 40;
+    this._decals = [];
+    this.pArg = { name: null, obj: null, dir: null };
+    this.test = new FlameEmitter(this.engine.device, "rgba16float", 20, this.engine.cameraBuffer);
+  }
+  _getCameraState() {
+    const ox = this.cam.position[0];
+    const oy = this.cam.position[1];
+    const oz = this.cam.position[2];
+    const dx = -this.cam.back[0];
+    const dy = -this.cam.back[1];
+    const dz = -this.cam.back[2];
+    const len2 = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return {
+      origin: { x: ox, y: oy, z: oz },
+      dir: { x: dx / len2, y: dy / len2, z: dz / len2 },
+      cam: this.cam
+    };
+  }
+  _rayVsAABB(ro, rd, entry) {
+    const h = entry.half ?? { x: 1, y: 1, z: 1 };
+    const mn = { x: entry.pos.x - h.x, y: entry.pos.y - h.y, z: entry.pos.z - h.z };
+    const mx = { x: entry.pos.x + h.x, y: entry.pos.y + h.y, z: entry.pos.z + h.z };
+    let tmin = -Infinity, tmax = Infinity;
+    let hitAxis = "x", hitSign = 1;
+    for (const axis of ["x", "y", "z"]) {
+      if (Math.abs(rd[axis]) < 1e-8) {
+        if (ro[axis] < mn[axis] || ro[axis] > mx[axis]) return null;
+      } else {
+        const t1 = (mn[axis] - ro[axis]) / rd[axis];
+        const t22 = (mx[axis] - ro[axis]) / rd[axis];
+        const tN = Math.min(t1, t22);
+        const tF = Math.max(t1, t22);
+        if (tN > tmin) {
+          tmin = tN;
+          hitAxis = axis;
+          hitSign = t1 < t22 ? -1 : 1;
+        }
+        tmax = Math.min(tmax, tF);
+      }
+    }
+    if (tmax < 0 || tmin > tmax) return null;
+    const t2 = tmin < 0 ? tmax : tmin;
+    const normal = { x: 0, y: 0, z: 0 };
+    normal[hitAxis] = hitSign;
+    return { t: t2, normal };
+  }
+  _reflect(dir, normal) {
+    const dot2 = dir.x * normal.x + dir.y * normal.y + dir.z * normal.z;
+    return {
+      x: dir.x - 2 * dot2 * normal.x,
+      y: dir.y - 2 * dot2 * normal.y,
+      z: dir.z - 2 * dot2 * normal.z
+    };
+  }
+  _despawn(name2) {
+    const idx = this._projectiles.findIndex((p) => p.name === name2);
+    if (idx !== -1) this._projectiles.splice(idx, 1);
+    let getObj = this.engine.getSceneObjectByName(name2);
+    if (getObj) {
+      if (getObj.effects.kaleBullet) getObj.effects.kaleBullet.destroy();
+      getObj.destroy();
+    } else {
+      const obj2 = this.engine.mainRenderBundle?.find((o2) => o2.name === name2);
+      if (obj2) {
+        obj2.position.x = 99999;
+        obj2.position.y = 99999;
+        obj2.position.z = 99999;
+      }
+    }
+  }
+  spawnDecal(hitPoint, normal, groupHit) {
+    const group = groupHit;
+    const name2 = `decal_${this._uid++}`;
+    const offset = 0.02;
+    const s = this._decalSize;
+    const pos2 = {
+      x: hitPoint.x + normal.x * offset,
+      y: hitPoint.y + normal.y * offset,
+      z: hitPoint.z + normal.z * offset
+    };
+    const scale4 = [
+      normal.x !== 0 ? 0.02 : s,
+      normal.y !== 0 ? 0.02 : s,
+      normal.z !== 0 ? 0.02 : s
+    ];
+    const isEnemy = group === "enemy" || group === "zombi_head";
+    const obj2 = this.engine.addMeshObj({
+      shadowsCast: false,
+      material: { type: "standard", shared: false, useBlend: true },
+      position: pos2,
+      scale: scale4,
+      texturesPaths: [this._decalTex],
+      name: name2,
+      mesh: this.mesh,
+      physics: { enabled: false, mass: 0, geometry: "Cube" },
+      pointerEffect: {
+        enabled: true,
+        bloodBurst: isEnemy ? true : false
+      }
+    });
+    if (isEnemy) obj2.setBlend(1e-3);
+    setTimeout(() => {
+      if (isEnemy) obj2.effects.bloodBurst.spawn([0, 0, 0], null, 30, 3);
+    }, 20);
+    setTimeout(() => this._despawn(name2), this._decalLifetime);
+    return obj2;
+  }
+  /**
+   * Instant raycast from camera forward.
+   * Tests all static collision entries, spawns decal on hit.
+   * @param {number} [maxDist=200]
+   */
+  fireHitscan(maxDist = 200) {
+    const { origin, dir } = this._getCameraState();
+    let closest = null;
+    let closestT = maxDist;
+    let closestN = null;
+    for (const entry of this.collision.staticEntries) {
+      const result2 = this._rayVsAABB(origin, dir, entry);
+      if (result2 && result2.t > 0.5 && result2.t < closestT) {
+        closestT = result2.t;
+        closest = entry;
+        closestN = result2.normal;
+      }
+    }
+    if (!closest) return null;
+    const hitPoint = {
+      x: origin.x + dir.x * closestT,
+      y: origin.y + dir.y * closestT,
+      z: origin.z + dir.z * closestT
+    };
+    const reflect = this._reflect(dir, closestN);
+    this.spawnDecal(hitPoint, closestN);
+    if (this.onHitscanHit) {
+      this.onHitscanHit(hitPoint, closestN, reflect, closest);
+    }
+    return { hitPoint, normal: closestN, reflect, entry: closest, distance: closestT };
+  }
+  fireProjectile() {
+    const { origin, dir } = this._getCameraState();
+    const name2 = `proj_${this._uid++}`;
+    const maxDist = 200;
+    const rotation3 = this._dirToEuler(dir);
+    let closest = null;
+    let closestT = maxDist;
+    let closestN = null;
+    let groupHit = null;
+    for (const entry of this.collision.staticEntries) {
+      const result2 = this._rayVsAABB(origin, dir, entry);
+      if (result2 && result2.t > 1e-3 && result2.t < closestT) {
+        closestT = result2.t;
+        closest = entry;
+        closestN = result2.normal;
+        groupHit = entry.group;
+      }
+    }
+    const travelDist = closest ? closestT : maxDist;
+    const targetX = origin.x + dir.x * travelDist;
+    const targetY = origin.y + dir.y * travelDist;
+    const targetZ = origin.z + dir.z * travelDist;
+    const obj2 = this.engine.addMeshObj({
+      shadowsCast: false,
+      material: { type: "standard", shared: false, useBlend: true },
+      position: { x: origin.x, y: origin.y, z: origin.z },
+      scale: [this._scale, this._scale, this._scale],
+      rotation: { x: 90, y: rotation3.y, z: 0 },
+      texturesPaths: [this._tex],
+      name: name2,
+      mesh: this.mesh,
+      physics: { enabled: false, mass: 0, geometry: "Cube" },
+      pointerEffect: {
+        enabled: true
+      }
+    });
+    obj2.effects = {};
+    obj2.setBlend(0.7);
+    setTimeout(() => {
+      obj2.effects.kaleBullet = new FlameEmitter(this.engine.device, "rgba16float", 20, this.engine.cameraBuffer);
+      obj2.effects.kaleBullet.setIntensity(200);
+    }, 10);
+    obj2.position.setSpeed(this._speed);
+    obj2.position.translateByXYZ(targetX, targetY, targetZ);
+    obj2.position.onTargetPositionReach = () => {
+      if (closest) {
+        const hitPoint = { x: targetX, y: targetY, z: targetZ };
+        const reflect = this._reflect(dir, closestN);
+        setTimeout(() => this.spawnDecal(hitPoint, closestN, groupHit), 60);
+        if (this.onHitscanHit) {
+          this.onHitscanHit(hitPoint, closestN, reflect, closest);
+        }
+      }
+      setTimeout(() => this._despawn(name2), 100);
+    };
+    this.pArg.name = name2;
+    this.pArg.obj = obj2;
+    this.pArg.dir = dir;
+    this._projectiles.push(this.pArg);
+    return { name: name2, obj: obj2, dir };
+  }
+  _dirToEuler(dir, worldUp = { x: 0, y: 1, z: 0 }) {
+    const dlen = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    const fx = dir.x / dlen, fz = dir.z / dlen;
+    let yawDeg = Math.atan2(-fx, fz) * 180 / Math.PI;
+    return { x: 0, y: yawDeg, z: 0 };
+  }
+};
+
+// examples/games/first-person-shooter/options.js
+function setupCanvasFilters(canvasId) {
+  let canvas = document.getElementById(canvasId);
+  if (canvas == null) {
+    canvas = document.getElementsByTagName("canvas")[0];
+  }
+  const defaults = {
+    blur: "0px",
+    grayscale: "0%",
+    brightness: "100%",
+    contrast: "100%",
+    saturate: "100%",
+    sepia: "0%",
+    invert: "0%",
+    hueRotate: "0deg"
+  };
+  const filterState = { ...defaults };
+  function updateFilter() {
+    if (!canvas) canvas = document.getElementsByTagName("canvas")[0];
+    if (!canvas) return;
+    canvas.style.filter = `
+      blur(${filterState.blur})
+      grayscale(${filterState.grayscale})
+      brightness(${filterState.brightness})
+      contrast(${filterState.contrast})
+      saturate(${filterState.saturate})
+      sepia(${filterState.sepia})
+      invert(${filterState.invert})
+      hue-rotate(${filterState.hueRotate})
+    `.trim();
+  }
+  const bindings = {
+    blurControl: "blur",
+    grayscaleControl: "grayscale",
+    brightnessControl: "brightness",
+    contrastControl: "contrast",
+    saturateControl: "saturate",
+    sepiaControl: "sepia",
+    invertControl: "invert",
+    hueControl: "hueRotate"
+  };
+  Object.entries(bindings).forEach(([selectId, key]) => {
+    const el2 = document.getElementById(selectId);
+    if (!el2) return;
+    el2.addEventListener("change", (e) => {
+      filterState[key] = e.target.value;
+      updateFilter();
+    });
+  });
+  const resetBtn = document.getElementById("resetFiltersBtn");
+  resetBtn?.addEventListener("click", () => {
+    Object.entries(bindings).forEach(([selectId, key]) => {
+      filterState[key] = defaults[key];
+      const el2 = document.getElementById(selectId);
+      if (el2) el2.value = defaults[key];
+    });
+    updateFilter();
+  });
+  updateFilter();
+}
+var sectionStyle = `
+  border: 1px solid rgba(0, 255, 255, 0.35);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: rgba(10, 16, 20, 0.78);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+`;
+var rowStyle = `
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11px;
+  color: #ccffff;
+`;
+var headingStyle = `
+  font-family: 'Orbitron', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #00ffff;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(0, 255, 255, 0.25);
+  padding-bottom: 5px;
+  margin-bottom: 2px;
+`;
+var sliderWrapStyle = `
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 58%;
+`;
+var valueStyle = `
+  min-width: 38px;
+  text-align: right;
+  color: #00ffee;
+  font-size: 11px;
+`;
+var toggleHTML = (id2, label, checked = false) => `
+  <div style="${rowStyle}">
+    <span>${label}</span>
+    <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+      <input id="${id2}" type="checkbox" ${checked ? "checked" : ""}>
+      <span class="sliderSwitch round"></span>
+    </label>
+  </div>
+`;
+var sliderHTML = (id2, label, min2, max2, step, value) => `
+  <div style="${rowStyle}">
+    <span>${label}</span>
+    <div style="${sliderWrapStyle}">
+      <input id="${id2}" class="slider" type="range" min="${min2}" max="${max2}" step="${step}" value="${value}" style="height:8px;">
+      <span id="${id2}Val" style="${valueStyle}">${value}</span>
+    </div>
+  </div>
+`;
+var settingsBox = `
+<div style="display:flex;flex-direction:column;gap:14px;padding:18px 20px 36px 20px;box-sizing:border-box;position:relative;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
+    <span class="fancy-title" style="font-size:22px;width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
+    <div style="display:flex;gap:8px;">
+      <button id="resetPostFXBtn" class="btn" type="button" style="padding:8px 14px;">Reset FX</button>
+      <button id="resetFiltersBtn" class="btn" type="button" style="padding:8px 14px;">Reset Filters</button>
+      <button class="btn" type="button" style="padding:8px 14px;" onclick="document.getElementById('messageBox').style.display = 'none'">
+        <span data-label="hide">Hide</span>
+      </button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
+
+    <!-- Scene general -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Scene general</div>
+      <div style="${rowStyle}">
+        <span data-label="sounds">Sounds</span>
+        <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+          <input id="settingsAudios" type="checkbox">
+          <span class="sliderSwitch round"></span>
+        </label>
+      </div>
+      <div style="${rowStyle}">
+        <span data-label="music">Music</span>
+        <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+          <input id="settingsMusic" type="checkbox" checked>
+          <span class="sliderSwitch round"></span>
+        </label>
+      </div>
+      ${sliderHTML("ppMusicVolume", "Music Volume", 0, 1, 0.05, 0.2)}
+      <div style="${rowStyle}">
+        <span data-label="lightMove">Light Mood</span>
+        <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+          <input id="settingsLight" type="checkbox">
+          <span class="sliderSwitch round"></span>
+        </label>
+      </div>
+      ${sliderHTML("ppLightIntensity", "Light Power", 2, 60, 1, 24)}
+    </div>
+
+    <!-- Bloom -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Bloom Pass</div>
+      ${toggleHTML("ppBloomEnabled", "Enable Bloom", true)}
+      ${sliderHTML("ppBloomIntensity", "Intensity", 0, 4, 0.1, 1.5)}
+      ${sliderHTML("ppBloomBlur", "Blur Radius", 0, 20, 0.5, 6)}
+      ${sliderHTML("ppBloomThreshold", "Threshold", 0, 2, 0.05, 0.6)}
+      ${sliderHTML("ppBloomKnee", "Knee", 0, 1, 0.05, 0.5)}
+    </div>
+
+    <!-- Color Grade / Tonemap -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Color Grade &amp; Tonemap</div>
+      ${toggleHTML("ppGradeEnabled", "Enable Grade", false)}
+      <div style="${rowStyle}">
+        <span>Tonemap</span>
+        <select id="ppTonemap" style="font-size:12px;padding:4px 8px;">
+          <option value="reinhard">Reinhard</option>
+          <option value="aces">ACES</option>
+          <option value="agx">AgX</option>
+          <option value="neutral">PBR Neutral</option>
+        </select>
+      </div>
+      ${sliderHTML("ppExposure", "Exposure", 0.2, 3, 0.05, 1)}
+      ${sliderHTML("ppSaturation", "Saturation", 0, 2.5, 0.05, 1)}
+      ${sliderHTML("ppContrast", "Contrast", 0.4, 2.2, 0.05, 1)}
+      ${sliderHTML("ppVignette", "Vignette", 0, 1, 0.05, 0)}
+      ${sliderHTML("ppGrain", "Film Grain", 0, 0.25, 0.01, 0)}
+      ${sliderHTML("ppChromatic", "Chromatic", 0, 0.02, 1e-3, 0)}
+      ${sliderHTML("ppDistortion", "Distortion", 0, 0.25, 0.01, 0)}
+    </div>
+
+    <!-- HZB / FXAA / Motion Blur -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">HZB / FXAA / Motion Blur</div>
+      ${toggleHTML("ppSSREnabled", "HZB / SSR", true)}
+      ${toggleHTML("ppFXAAEnabled", "FXAA Anti-Alias", false)}
+      ${toggleHTML("ppMotionBlurEnabled", "Motion Blur", false)}
+      ${sliderHTML("ppMBStrength", "Blur Strength", 0, 2, 0.05, 0.6)}
+      ${sliderHTML("ppMBSamples", "Blur Samples", 2, 24, 1, 12)}
+      ${sliderHTML("ppMBMax", "Max Blur", 5e-3, 0.08, 5e-3, 0.03)}
+    </div>
+
+    <!-- Volumetric Fog -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Volumetric Fog</div>
+      ${toggleHTML("ppVolumetricEnabled", "Enable Fog", false)}
+      ${sliderHTML("ppVolDensity", "Density", 5e-3, 0.12, 5e-3, 0.03)}
+      ${sliderHTML("ppVolScatter", "Scatter", 0.1, 3, 0.1, 1.2)}
+      ${sliderHTML("ppVolFalloff", "Height Falloff", 0.01, 0.5, 0.01, 0.08)}
+      ${sliderHTML("ppVolSteps", "Steps", 8, 48, 4, 32)}
+    </div>
+
+    <!-- Sun Flare / Lens -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Sun Flare / Lens</div>
+      ${toggleHTML("ppSunFlareEnabled", "Enable Flare", false)}
+      ${sliderHTML("ppFlareIntensity", "Intensity", 0, 3, 0.1, 1)}
+      ${sliderHTML("ppFlareThreshold", "Threshold", 5e-3, 0.1, 5e-3, 0.02)}
+    </div>
+
+    <!-- Legacy CSS Screen Filters -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Screen Filters</div>
+      <div style="${rowStyle}">
+        <label for="blurControl">Blur</label>
+        <select id="blurControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0px">0px</option>
+          <option value="1px">1px</option>
+          <option value="2px">2px</option>
+          <option value="3px">3px</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="grayscaleControl">Grayscale</label>
+        <select id="grayscaleControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0%">0%</option>
+          <option value="25%">25%</option>
+          <option value="50%">50%</option>
+          <option value="75%">75%</option>
+          <option value="100%">100%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="brightnessControl">Brightness</label>
+        <select id="brightnessControl" style="font-size:12px;padding:4px 8px;">
+          <option value="100%">100%</option>
+          <option value="150%">150%</option>
+          <option value="200%">200%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="contrastControl">Contrast</label>
+        <select id="contrastControl" style="font-size:12px;padding:4px 8px;">
+          <option value="100%">100%</option>
+          <option value="150%">150%</option>
+          <option value="200%">200%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="saturateControl">Saturate</label>
+        <select id="saturateControl" style="font-size:12px;padding:4px 8px;">
+          <option value="100%">100%</option>
+          <option value="150%">150%</option>
+          <option value="200%">200%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="sepiaControl">Sepia</label>
+        <select id="sepiaControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0%">0%</option>
+          <option value="50%">50%</option>
+          <option value="100%">100%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="invertControl">Invert</label>
+        <select id="invertControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0%">0%</option>
+          <option value="50%">50%</option>
+          <option value="100%">100%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="hueControl">Hue Rotate</label>
+        <select id="hueControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0deg">0\xB0</option>
+          <option value="90deg">90\xB0</option>
+          <option value="180deg">180\xB0</option>
+          <option value="270deg">270\xB0</option>
+        </select>
+      </div>
+    </div>
+
+  </div>
+
+  <img src="res/icons/512.png" style="position:fixed;right:18px;bottom:14px;width:140px;opacity:0.08;pointer-events:none;z-index:-1;"/>
+</div>`;
+var hang3dUI = class {
+  constructor() {
+    var messageBox = document.createElement("div");
+    messageBox.id = "messageBox";
+    messageBox.classList.add("msg-box");
+    Object.assign(messageBox.style, {
+      display: "none",
+      zIndex: "10000",
+      top: isMobile() ? "0" : "2%",
+      width: isMobile() ? "100%" : "86%",
+      maxWidth: "1120px",
+      height: isMobile() ? "100%" : "94%",
+      padding: "0",
+      overflowY: "auto",
+      overflowX: "hidden",
+      background: "rgba(0, 0, 0, 0.94)",
+      border: "2px solid #00ffff",
+      boxShadow: "0 0 24px rgba(0, 255, 255, 0.25)",
+      boxSizing: "border-box"
+    });
+    messageBox.innerHTML = settingsBox;
+    document.body.appendChild(messageBox);
+    var settings = document.createElement("div");
+    settings.id = "settings";
+    Object.assign(settings.style, {
+      position: "fixed",
+      top: `2%`,
+      right: `5%`,
+      fontSize: `11px`,
+      background: `rgba(0,0,0,1)`,
+      border: `2px solid rgba(255,255,255,1)`,
+      borderRadius: `10px`,
+      zIndex: "9999",
+      overflow: "hidden",
+      cursor: "pointer"
+    });
+    settings.classList.add("btn");
+    settings.innerHTML = `<span data-label="settings">SETTINGS</span>`;
+    document.body.appendChild(settings);
+    this._bindAudioAndLight();
+    this._bindPostProcessing();
+    setupCanvasFilters();
+    settings.addEventListener("click", () => {
+      if (messageBox.style.display === "none") {
+        this.syncPostProcessing();
+        messageBox.style.display = "block";
+      } else {
+        messageBox.style.display = "none";
+      }
+      dispatchEvent(new CustomEvent("updateLang", {}));
+    });
+    dispatchEvent(new CustomEvent("updateLang", {}));
+  }
+  _bindAudioAndLight() {
+    const audioToggle = byId("settingsAudios");
+    const musicToggle = byId("settingsMusic");
+    const musicAudio = app.matrixSounds?.audios?.music;
+    const savedMusicVol = parseFloat(localStorage.getItem("settingsMusicVolume"));
+    const initialMusicVol = Number.isFinite(savedMusicVol) ? Math.max(0, Math.min(1, savedMusicVol)) : 0.2;
+    this._setSliderValue("ppMusicVolume", initialMusicVol);
+    if (musicAudio) {
+      musicAudio.volume = initialMusicVol;
+    }
+    const isMusicEnabled = () => Boolean(musicToggle?.checked);
+    const applyMusicState = () => {
+      if (!musicAudio) return;
+      const shouldPlay = isMusicEnabled() && app.matrixSounds.enabled;
+      musicAudio.loop = isMusicEnabled();
+      if (shouldPlay) {
+        if (musicAudio.paused) {
+          musicAudio.play().catch((err) => {
+            if (err?.name !== "NotAllowedError") console.warn("music play error:", err);
+          });
+        }
+      } else {
+        musicAudio.pause();
+      }
+    };
+    if (localStorage.getItem("settingsAudios") === "on") {
+      audioToggle.checked = true;
+      audioToggle.value = "on";
+    } else if (localStorage.getItem("settingsAudios") === "off") {
+      audioToggle.checked = false;
+      audioToggle.value = "off";
+      app.matrixSounds.muteAll();
+    } else {
+      audioToggle.checked = true;
+      audioToggle.value = "on";
+      localStorage.setItem("settingsAudios", "on");
+    }
+    if (musicToggle) {
+      const savedMusic = localStorage.getItem("settingsMusic");
+      if (savedMusic === "off") {
+        musicToggle.checked = false;
+        musicToggle.value = "off";
+      } else {
+        musicToggle.checked = true;
+        musicToggle.value = "on";
+        if (savedMusic !== "on") localStorage.setItem("settingsMusic", "on");
+      }
+      applyMusicState();
+      musicToggle.addEventListener("change", (e) => {
+        if (e.target.checked) {
+          e.target.value = "on";
+          localStorage.setItem("settingsMusic", "on");
+        } else {
+          e.target.value = "off";
+          localStorage.setItem("settingsMusic", "off");
+        }
+        applyMusicState();
+      });
+    }
+    const unlockMusic = () => {
+      if (isMusicEnabled() && app.matrixSounds.enabled && musicAudio?.paused) {
+        musicAudio.play().catch(() => {
+        });
+      }
+      if (!musicAudio?.paused || !isMusicEnabled()) {
+        removeEventListener("pointerdown", unlockMusic);
+        removeEventListener("keydown", unlockMusic);
+      }
+    };
+    addEventListener("pointerdown", unlockMusic, { passive: true });
+    addEventListener("keydown", unlockMusic, { passive: true });
+    audioToggle.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        app.matrixSounds.unmuteAll();
+        localStorage.setItem("settingsAudios", "on");
+        applyMusicState();
+      } else {
+        app.matrixSounds.muteAll();
+        localStorage.setItem("settingsAudios", "off");
+      }
+    });
+    this._bindSlider("ppMusicVolume", (v) => {
+      const vol = Math.max(0, Math.min(1, v));
+      localStorage.setItem("settingsMusicVolume", String(vol));
+      if (musicAudio) musicAudio.volume = vol;
+    });
+    byId("settingsLight")?.addEventListener("change", (e) => {
+      const light = app.lightContainer?.[0];
+      if (!light) return;
+      if (e.target.checked) {
+        light.setColor([100, 1, 100]);
+      } else {
+        light.setColor([1, 2, 1]);
+      }
+    });
+    this._bindSlider("ppLightIntensity", (v) => {
+      app.lightContainer?.[0]?.setIntensity(v);
+    });
+  }
+  _bindSlider(id2, onChange) {
+    const el2 = byId(id2);
+    const valEl = byId(id2 + "Val");
+    if (!el2) return;
+    el2.addEventListener("input", (e) => {
+      const num = parseFloat(e.target.value);
+      if (valEl) valEl.textContent = e.target.value;
+      onChange(num);
+    });
+  }
+  _setSliderValue(id2, val) {
+    const el2 = byId(id2);
+    const valEl = byId(id2 + "Val");
+    if (el2) el2.value = String(val);
+    if (valEl) valEl.textContent = String(val);
+  }
+  _ensurePresentBindGroup() {
+    if (app.bloomBindGroup && app.noBloomBindGroup) {
+      app._activeBindGroup = app.bloomPass?.enabled ? app.bloomBindGroup : app.noBloomBindGroup;
+    }
+  }
+  _ensureBloom() {
+    if (!app.bloomPass?.enabled) {
+      if (typeof app.bloomPass?.setIntensity === "function" && app.bloomPass.brightPipeline) {
+        app.bloomPass.enabled = true;
+      } else {
+        app.activateBloomEffect();
+      }
+      this._ensurePresentBindGroup();
+    }
+  }
+  _bindPostProcessing() {
+    byId("ppBloomEnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        this._ensureBloom();
+      } else {
+        if (app.volumetricPass?.enabled) {
+          app.volumetricPass.enabled = false;
+          byId("ppVolumetricEnabled").checked = false;
+          app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+        }
+        if (app.bloomPass) app.bloomPass.enabled = false;
+        this._ensurePresentBindGroup();
+      }
+    });
+    this._bindSlider("ppBloomIntensity", (v) => app.bloomPass?.setIntensity?.(v));
+    this._bindSlider("ppBloomBlur", (v) => app.bloomPass?.setBlurRadius?.(v));
+    this._bindSlider("ppBloomThreshold", (v) => app.bloomPass?.setThreshold?.(v));
+    this._bindSlider("ppBloomKnee", (v) => app.bloomPass?.setKnee?.(v));
+    const ensureGrade = () => {
+      if (!app.gradePass?.pipeline) {
+        app.activateGrade();
+      } else {
+        app.gradePass.enabled = true;
+      }
+      const gradeToggle = byId("ppGradeEnabled");
+      if (gradeToggle && !gradeToggle.checked) gradeToggle.checked = true;
+    };
+    byId("ppGradeEnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        ensureGrade();
+      } else if (app.gradePass) {
+        app.gradePass.enabled = false;
+      }
+    });
+    byId("ppTonemap")?.addEventListener("change", (e) => {
+      ensureGrade();
+      app.gradePass?.setTonemap?.(e.target.value);
+    });
+    this._bindSlider("ppExposure", (v) => {
+      ensureGrade();
+      app.gradePass?.setExposure?.(v);
+    });
+    this._bindSlider("ppSaturation", (v) => {
+      ensureGrade();
+      app.gradePass?.setSaturation?.(v);
+    });
+    this._bindSlider("ppContrast", (v) => {
+      ensureGrade();
+      app.gradePass?.setContrast?.(v);
+    });
+    this._bindSlider("ppVignette", (v) => {
+      ensureGrade();
+      app.gradePass?.setVignette?.(v);
+    });
+    this._bindSlider("ppGrain", (v) => {
+      ensureGrade();
+      app.gradePass?.setGrain?.(v);
+    });
+    this._bindSlider("ppChromatic", (v) => {
+      ensureGrade();
+      app.gradePass?.setChromatic?.(v);
+    });
+    this._bindSlider("ppDistortion", (v) => {
+      ensureGrade();
+      app.gradePass?.setDistortion?.(v);
+    });
+    byId("ppSSREnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        if (!app.ssrPass?.ssrPipeline) app.activateHZB();
+        else app.ssrPass.enabled = true;
+      } else if (app.ssrPass) {
+        app.ssrPass.enabled = false;
+      }
+      this._ensurePresentBindGroup();
+    });
+    byId("ppFXAAEnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        if (!app.fxaaPass?.pipeline) app.activateFXAA();
+        else app.fxaaPass.enabled = true;
+      } else if (app.fxaaPass) {
+        app.fxaaPass.enabled = false;
+      }
+    });
+    const ensureMotionBlur = () => {
+      if (!app.motionBlurPass?.pipeline) {
+        app.activateMotionBlur({
+          strength: parseFloat(byId("ppMBStrength").value),
+          samples: parseInt(byId("ppMBSamples").value, 10),
+          maxBlur: parseFloat(byId("ppMBMax").value)
+        });
+      } else {
+        app.motionBlurPass.enabled = true;
+      }
+      const mbToggle = byId("ppMotionBlurEnabled");
+      if (mbToggle && !mbToggle.checked) mbToggle.checked = true;
+    };
+    byId("ppMotionBlurEnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) ensureMotionBlur();
+      else if (app.motionBlurPass) app.motionBlurPass.enabled = false;
+    });
+    this._bindSlider("ppMBStrength", (v) => {
+      ensureMotionBlur();
+      app.motionBlurPass?.setStrength?.(v);
+    });
+    this._bindSlider("ppMBSamples", (v) => {
+      ensureMotionBlur();
+      app.motionBlurPass?.setSamples?.(v);
+    });
+    this._bindSlider("ppMBMax", (v) => {
+      ensureMotionBlur();
+      app.motionBlurPass?.setMaxBlur?.(v);
+    });
+    const ensureVolumetric = () => {
+      this._ensureBloom();
+      byId("ppBloomEnabled").checked = true;
+      if (!app.volumetricPass?.marchPipeline) {
+        app.activateVolumetricEffect({
+          density: parseFloat(byId("ppVolDensity").value),
+          steps: parseInt(byId("ppVolSteps").value, 10),
+          scatterStrength: parseFloat(byId("ppVolScatter").value),
+          heightFalloff: parseFloat(byId("ppVolFalloff").value),
+          lightColor: [1, 0.88, 0.65]
+        });
+      } else {
+        app.volumetricPass.enabled = true;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.volumetricPass.compositeOutputTexView);
+      }
+      const volToggle = byId("ppVolumetricEnabled");
+      if (volToggle && !volToggle.checked) volToggle.checked = true;
+    };
+    byId("ppVolumetricEnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        ensureVolumetric();
+      } else if (app.volumetricPass) {
+        app.volumetricPass.enabled = false;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+      }
+    });
+    this._bindSlider("ppVolDensity", (v) => {
+      ensureVolumetric();
+      app.volumetricPass?.setDensity?.(v);
+    });
+    this._bindSlider("ppVolScatter", (v) => {
+      ensureVolumetric();
+      app.volumetricPass?.setScatterStrength?.(v);
+    });
+    this._bindSlider("ppVolFalloff", (v) => {
+      ensureVolumetric();
+      app.volumetricPass?.setHeightFalloff?.(v);
+    });
+    this._bindSlider("ppVolSteps", (v) => {
+      ensureVolumetric();
+      app.volumetricPass?.setSteps?.(v);
+    });
+    const ensureSunFlare = () => {
+      if (!app.sunFlarePass?.flarePipeline) {
+        app.activateSunFlare({ intensity: parseFloat(byId("ppFlareIntensity").value) });
+      } else {
+        app.sunFlarePass.enabled = true;
+      }
+      const flareToggle = byId("ppSunFlareEnabled");
+      if (flareToggle && !flareToggle.checked) flareToggle.checked = true;
+    };
+    byId("ppSunFlareEnabled")?.addEventListener("change", (e) => {
+      if (e.target.checked) ensureSunFlare();
+      else if (app.sunFlarePass) app.sunFlarePass.enabled = false;
+    });
+    this._bindSlider("ppFlareIntensity", (v) => {
+      ensureSunFlare();
+      app.sunFlarePass?.setIntensity?.(v);
+    });
+    this._bindSlider("ppFlareThreshold", (v) => {
+      ensureSunFlare();
+      app.sunFlarePass?.setThreshold?.(v);
+    });
+    byId("resetPostFXBtn")?.addEventListener("click", () => {
+      this._ensureBloom();
+      byId("ppBloomEnabled").checked = true;
+      app.bloomPass?.setIntensity?.(1.5);
+      app.bloomPass?.setBlurRadius?.(6);
+      app.bloomPass?.setThreshold?.(0.6);
+      app.bloomPass?.setKnee?.(0.5);
+      this._setSliderValue("ppBloomIntensity", 1.5);
+      this._setSliderValue("ppBloomBlur", 6);
+      this._setSliderValue("ppBloomThreshold", 0.6);
+      this._setSliderValue("ppBloomKnee", 0.5);
+      if (app.ssrPass) {
+        if (!app.ssrPass.ssrPipeline) app.activateHZB();
+        else app.ssrPass.enabled = true;
+      }
+      byId("ppSSREnabled").checked = true;
+      this._ensurePresentBindGroup();
+      if (app.gradePass) {
+        app.gradePass.enabled = false;
+        app.gradePass.setTonemap?.("reinhard");
+        app.gradePass.setExposure?.(1);
+        app.gradePass.setSaturation?.(1);
+        app.gradePass.setContrast?.(1);
+        app.gradePass.setVignette?.(0);
+        app.gradePass.setGrain?.(0);
+        app.gradePass.setChromatic?.(0);
+        app.gradePass.setDistortion?.(0);
+      }
+      byId("ppGradeEnabled").checked = false;
+      byId("ppTonemap").value = "reinhard";
+      this._setSliderValue("ppExposure", 1);
+      this._setSliderValue("ppSaturation", 1);
+      this._setSliderValue("ppContrast", 1);
+      this._setSliderValue("ppVignette", 0);
+      this._setSliderValue("ppGrain", 0);
+      this._setSliderValue("ppChromatic", 0);
+      this._setSliderValue("ppDistortion", 0);
+      if (app.fxaaPass) app.fxaaPass.enabled = false;
+      byId("ppFXAAEnabled").checked = false;
+      if (app.motionBlurPass) app.motionBlurPass.enabled = false;
+      byId("ppMotionBlurEnabled").checked = false;
+      this._setSliderValue("ppMBStrength", 0.6);
+      this._setSliderValue("ppMBSamples", 12);
+      this._setSliderValue("ppMBMax", 0.03);
+      if (app.volumetricPass) {
+        app.volumetricPass.enabled = false;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+      }
+      byId("ppVolumetricEnabled").checked = false;
+      this._setSliderValue("ppVolDensity", 0.03);
+      this._setSliderValue("ppVolScatter", 1.2);
+      this._setSliderValue("ppVolFalloff", 0.08);
+      this._setSliderValue("ppVolSteps", 32);
+      if (app.sunFlarePass) app.sunFlarePass.enabled = false;
+      byId("ppSunFlareEnabled").checked = false;
+      this._setSliderValue("ppFlareIntensity", 1);
+      this._setSliderValue("ppFlareThreshold", 0.02);
+      app.lightContainer?.[0]?.setIntensity(24);
+      this._setSliderValue("ppLightIntensity", 24);
+    });
+  }
+  syncPostProcessing() {
+    if (byId("ppBloomEnabled")) byId("ppBloomEnabled").checked = Boolean(app.bloomPass?.enabled);
+    if (byId("ppSSREnabled")) byId("ppSSREnabled").checked = Boolean(app.ssrPass?.enabled);
+    if (byId("ppGradeEnabled")) byId("ppGradeEnabled").checked = Boolean(app.gradePass?.enabled);
+    if (byId("ppFXAAEnabled")) byId("ppFXAAEnabled").checked = Boolean(app.fxaaPass?.enabled);
+    if (byId("ppMotionBlurEnabled")) byId("ppMotionBlurEnabled").checked = Boolean(app.motionBlurPass?.enabled);
+    if (byId("ppVolumetricEnabled")) byId("ppVolumetricEnabled").checked = Boolean(app.volumetricPass?.enabled);
+    if (byId("ppSunFlareEnabled")) byId("ppSunFlareEnabled").checked = Boolean(app.sunFlarePass?.enabled);
+  }
+};
+
+// examples/games/first-person-shooter/table-params.js
+var mapParams = {
+  zombie: {
+    startUpPositions: {
+      south: [-20, 0.2, 20],
+      north: [0, 0.2, -36],
+      // Main arena flanks
+      p1: [-10.5, 0.2, 6],
+      p2: [10.5, 0.2, 6],
+      p3: [8.5, 0.2, -8.5],
+      p4: [-9, 0.2, -9],
+      // East bunker & corridor
+      p5: [29, 0.2, 0],
+      p6: [33, 0.2, -6.5],
+      p7: [32, 0.2, 6.5],
+      // North crypt arena
+      p8: [-6, 0.2, -32],
+      p9: [6, 0.2, -32],
+      p10: [0, 0.2, -40],
+      // West tunnel & maze approaches
+      p11: [-26, 0.2, 0],
+      p12: [-44.5, 1.1, -0.3],
+      p13: [-44.1, 1.1, -21.4],
+      p14: [-58, -2.5, -14]
+    }
+  },
+  collectItems: [
+    // Start room & main arena
+    { id: "1", position: { x: 2.5, y: 0.4, z: 10 }, radius: 0.6, type: "ammo", amount: "100", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    { id: "2", position: { x: -4, y: 0.4, z: -10 }, radius: 0.6, type: "energy", amount: "50", scale: [0.8, 0.8, 0.8], tex: "./res/textures/blankgray2.webp" },
+    { id: "5", position: { x: 11, y: 0.4, z: 11 }, radius: 0.6, type: "ammo", amount: "80", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    { id: "6", position: { x: -11, y: 0.4, z: 11 }, radius: 0.6, type: "energy", amount: "40", scale: [0.8, 0.8, 0.8], tex: "./res/textures/blankgray2.webp" },
+    // East bunker wing
+    { id: "7", position: { x: 34, y: 0.4, z: 0 }, radius: 0.9, type: "armor", amount: "50", scale: [1, 1, 1], tex: "./res/meshes/obj/armor.webp" },
+    { id: "8", position: { x: 30, y: 0.4, z: -6 }, radius: 0.6, type: "ammo", amount: "120", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    // North crypt wing
+    { id: "9", position: { x: 0, y: 0.4, z: -38 }, radius: 0.6, type: "energy", amount: "60", scale: [0.8, 0.8, 0.8], tex: "./res/textures/blankgray2.webp" },
+    { id: "10", position: { x: 9, y: 0.4, z: -30 }, radius: 0.6, type: "ammo", amount: "100", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    { id: "11", position: { x: -9, y: 0.4, z: -36 }, radius: 0.9, type: "armor", amount: "50", scale: [1, 1, 1], tex: "./res/meshes/obj/armor.webp" },
+    // Multi-level maze wing
+    { id: "3", position: { x: -60.56, y: -1.799, z: -0.045 }, radius: 0.6, type: "energy", amount: "50", scale: [1, 1.5, 1], tex: "./res/textures/blankgray2.webp" },
+    { id: "4", position: { x: -44.79292678833008, y: 2.3, z: -0.29 }, radius: 1, type: "armor", amount: "50", scale: [1, 1, 1], tex: "./res/meshes/obj/armor.webp" },
+    { id: "12", position: { x: -24, y: 0.4, z: 0 }, radius: 0.6, type: "ammo", amount: "80", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" }
+  ]
+};
+
+// examples/games/first-person-shooter/zombie.js
+var DEG2RAD = Math.PI / 180;
+var RAD2DEG = 180 / Math.PI;
+var ARCHETYPE_CONFIG = {
+  "zombie": {
+    hp: 20,
+    speed: 0.044,
+    // Player 0.066 is 50% faster (0.066 / 0.044 = 1.50)
+    stepDistance: 0.32,
+    touchRadius: 1.35,
+    touchDamage: 12,
+    attackDamage: 22,
+    attackCooldownTicks: 38,
+    attackRange: 1.75,
+    detectFront: 28,
+    detectBack: 11,
+    scale: [0.8, 0.8, 0.8],
+    hitboxScale: { xDiv: 3.5, yMul: 1.5, zDiv: 3.5 },
+    headScale: { xDiv: 4, yMul: 1.75, zDiv: 4 },
+    animSpeedBase: 400,
+    collisionRadius: 0.65,
+    maxStepUp: 0.65,
+    yOffset: 0.1
+  },
+  "zombie-crawl": {
+    hp: 14,
+    speed: 0.042,
+    // Slightly slower crawler variant
+    stepDistance: 0.28,
+    touchRadius: 1.25,
+    touchDamage: 9,
+    attackDamage: 16,
+    attackCooldownTicks: 36,
+    attackRange: 1.6,
+    detectFront: 24,
+    detectBack: 10,
+    scale: [0.82, 0.82, 0.82],
+    hitboxScale: { xDiv: 2.6, yMul: 0.72, zDiv: 2.6 },
+    headScale: { xDiv: 3, yMul: 0.9, zDiv: 3 },
+    animSpeedBase: 440,
+    collisionRadius: 0.6,
+    maxStepUp: 0.65,
+    yOffset: 0.05
+  },
+  "mutant": {
+    hp: 45,
+    speed: 0.063,
+    // Player 0.066 is ~5% faster (0.066 / 0.063 = 1.048)
+    stepDistance: 0.36,
+    touchRadius: 1.75,
+    touchDamage: 20,
+    attackDamage: 34,
+    attackCooldownTicks: 34,
+    attackRange: 2.25,
+    detectFront: 34,
+    detectBack: 14,
+    scale: [1.05, 1.05, 1.05],
+    hitboxScale: { xDiv: 2.8, yMul: 1.8, zDiv: 2.8 },
+    headScale: { xDiv: 3.2, yMul: 2.1, zDiv: 3.2 },
+    animSpeedBase: 320,
+    collisionRadius: 0.85,
+    maxStepUp: 0.7,
+    yOffset: 0.1
+  }
+};
+function flashDamageOverlay() {
+  if (typeof document === "undefined") return;
+  let el2 = document.getElementById("h3d-damage-flash");
+  if (!el2) {
+    el2 = document.createElement("div");
+    el2.id = "h3d-damage-flash";
+    Object.assign(el2.style, {
+      position: "fixed",
+      inset: "0",
+      pointerEvents: "none",
+      zIndex: "9500",
+      background: "radial-gradient(circle, rgba(255,0,0,0) 40%, rgba(220,0,0,0.48) 100%)",
+      opacity: "0",
+      transition: "opacity 180ms ease-out"
+    });
+    document.body.appendChild(el2);
+  }
+  el2.style.transition = "none";
+  el2.style.opacity = "1";
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      el2.style.transition = "opacity 220ms ease-out";
+      el2.style.opacity = "0";
+    });
+  });
+}
+var Zombi = class {
+  zombieAnims = {
+    crawl: null,
+    dead: null,
+    walk: null,
+    nono: null,
+    attack: null,
+    idle: null,
+    salute: null
+  };
+  creepHPReset = 20;
+  creepFocusAttackOn = null;
+  zombieSpeedWalk = 0.044;
+  hp = this.creepHPReset;
+  isDead = false;
+  attackDamage = 24;
+  exposeDamage = false;
+  attackCooldownTicks = 38;
+  _attackCooldownLeft = 0;
+  _touchCooldownLeft = 0;
+  _wasTouchingLocal = false;
+  aiConfig = {
+    detectRangeFront: 28,
+    detectRangeBack: 11,
+    touchRadius: 1.35,
+    touchDamage: 12,
+    attackRange: 1.75,
+    rotationStepDeg: 35,
+    stepDistance: 0.32,
+    collisionRadius: 0.65,
+    maxStepUp: 0.65
+  };
+  zombiDieEvent = new CustomEvent("zombie-die", { detail: null });
+  aiState = "idle";
+  // idle | chase | attack | dead | salute
+  _currentAnimKey = null;
+  _ready = false;
+  _respawnTimer = null;
+  _registeredStaticEntries = [];
+  _netTarget = null;
+  _spawnKey = null;
+  _usesEmbeddedTexture = true;
+  _normalAnimSpeed = 400;
+  _deadAnimDurationSec = 2.4;
+  _deadStartedAtMs = 0;
+  _deadHoldActive = false;
+  cam = app.getCamera();
+  constructor(o2, archetypes, group = "enemy", team) {
+    this.name = o2.name;
+    this.core = o2.core;
+    this.group = group;
+    this.team = team;
+    this.o = o2;
+    const resolvedArchetypes = Array.isArray(archetypes) && archetypes.length ? archetypes : Array.isArray(o2.archetypes) && o2.archetypes.length ? o2.archetypes : ["zombie"];
+    this.archetype = resolvedArchetypes[0];
+    this.modelKey = o2.modelKey || (this.name.includes("mutant") ? "mutant" : this.name.includes("zombi-cap") ? "zombie-cap" : "zombi-crawl1");
+    this._usesEmbeddedTexture = o2.useTextureFromGlb !== void 0 ? o2.useTextureFromGlb : this.modelKey !== "zombie-cap" && !this.name.includes("zombi-cap");
+    this._texturePaths = o2.texturesPaths !== void 0 ? o2.texturesPaths : this._usesEmbeddedTexture ? void 0 : ["./res/meshes/glb/zombi-cap.webp"];
+    const cfg = ARCHETYPE_CONFIG[this.archetype] || ARCHETYPE_CONFIG["zombie"];
+    this._cfg = cfg;
+    this.creepHPReset = o2.hp ?? cfg.hp;
+    this.hp = this.creepHPReset;
+    this.zombieSpeedWalk = o2.speed ?? cfg.speed;
+    this.attackDamage = o2.attackDamage ?? cfg.attackDamage;
+    this.attackCooldownTicks = o2.attackCooldownTicks ?? cfg.attackCooldownTicks ?? 38;
+    this.aiConfig = {
+      detectRangeFront: o2.detectRangeFront ?? cfg.detectFront,
+      detectRangeBack: o2.detectRangeBack ?? cfg.detectBack,
+      touchRadius: o2.touchRadius ?? cfg.touchRadius ?? 1.35,
+      touchDamage: o2.touchDamage ?? cfg.touchDamage ?? 12,
+      attackRange: o2.attackRange ?? cfg.attackRange,
+      rotationStepDeg: o2.rotationStepDeg ?? 35,
+      stepDistance: o2.stepDistance ?? cfg.stepDistance,
+      collisionRadius: cfg.collisionRadius,
+      maxStepUp: cfg.maxStepUp ?? 0.65
+    };
+    this.isAuthority = typeof o2.isAuthority === "function" ? o2.isAuthority : () => true;
+    this.getTargetPlayers = typeof o2.getTargetPlayers === "function" ? o2.getTargetPlayers : null;
+    this.onDamageRequest = typeof o2.onDamageRequest === "function" ? o2.onDamageRequest : null;
+    this.onAttackTarget = typeof o2.onAttackTarget === "function" ? o2.onAttackTarget : null;
+    this.onStateEvent = typeof o2.onStateEvent === "function" ? o2.onStateEvent : null;
+    this.zombie_bodies = [];
+    this.loadCreep(o2);
+    return this;
+  }
+  loadCreep = async (o2) => {
+    this.o = o2;
+    const scale4 = o2.scale || this._cfg.scale;
+    try {
+      this.core.addGlbObjInctance({
+        material: { type: "standard", useTextureFromGlb: this._usesEmbeddedTexture, shared: true },
+        shadowsCast: false,
+        scale: scale4,
+        position: o2.position,
+        name: o2.name,
+        texturesPaths: this._texturePaths,
+        raycast: { enabled: true, radius: 1.1 },
+        pointerEffect: {
+          enabled: true
+        }
+      }, null, o2.data);
+      this._initWithRetry(o2, 0);
+    } catch (err) {
+      throw err;
+    }
+  };
+  _initWithRetry(o2, attempt) {
+    this.asyncHelper(o2).catch(() => {
+      if (attempt < 8) {
+        setTimeout(() => this._initWithRetry(o2, attempt + 1), 350);
+      }
+    });
+  }
+  _computeClipDurationSec(subMesh, animIndex, fallback = 2.4) {
+    try {
+      const anim = subMesh.glb?.glbJsonData?.animations?.[animIndex];
+      if (!anim?.samplers?.length || typeof subMesh.getAccessorArray !== "function") return fallback;
+      let maxT = 0;
+      for (const s of anim.samplers) {
+        const arr = subMesh.getAccessorArray(subMesh.glb, s.input);
+        if (arr?.length) {
+          const t2 = arr[arr.length - 1];
+          if (t2 > maxT) maxT = t2;
+        }
+      }
+      return maxT > 0.1 ? maxT : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+  asyncHelper = async (o2) => {
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        this.zombie_bodies = this.core.mainRenderBundle.filter((obj2) => obj2.name && obj2.name.includes(o2.name) === true);
+        if (this.zombie_bodies.length === 0) {
+          reject(new Error(`Bodies not ready for ${o2.name}`));
+          return;
+        }
+        let bPos;
+        const delta_ = randomIntFromTo(0, 90);
+        this._normalAnimSpeed = this._cfg.animSpeedBase + delta_;
+        this._registeredStaticEntries = [];
+        const hb = this._cfg.hitboxScale;
+        const hd = this._cfg.headScale;
+        this.zombie_bodies.forEach((subMesh, idx) => {
+          subMesh.position.thrust = this.zombieSpeedWalk;
+          subMesh.animationSpeed = this._normalAnimSpeed;
+          subMesh.animationIndex = 0;
+          const anims = subMesh.glb?.glbJsonData?.animations || [];
+          anims.forEach((a, index) => {
+            if (a.name === "crawl") this.zombieAnims.crawl = index;
+            if (a.name === "dead") this.zombieAnims.dead = index;
+            if (a.name === "zombi-walking") this.zombieAnims.walk = index;
+            if (a.name === "walk") this.zombieAnims.walk = index;
+            if (a.name === "no_no") this.zombieAnims.nono = index;
+            if (a.name === "attack") this.zombieAnims.attack = index;
+            if (a.name === "idle") this.zombieAnims.idle = index;
+            if (a.name === "salute") this.zombieAnims.salute = index;
+          });
+          if (idx === 0 && this.zombieAnims.dead !== null) {
+            this._deadAnimDurationSec = this._computeClipDurationSec(subMesh, this.zombieAnims.dead, 2.4);
+          }
+          subMesh.setAmbient(1, 1, 1, 1);
+          if (idx === 0) {
+            subMesh.sharedState.emitAnimationEvent = true;
+            bPos = subMesh.position;
+            const entry = this.core.collisionSystem.registerStatic(o2.name, subMesh.position, 0.1, this.group, {
+              x: subMesh.scale[0] / hb.xDiv,
+              y: subMesh.scale[1] * hb.yMul,
+              z: subMesh.scale[2] / hb.zDiv
+            });
+            this._registeredStaticEntries.push(entry);
+          } else {
+            subMesh.position = bPos;
+            const headEntry = this.core.collisionSystem.registerStatic(o2.name, subMesh.position, 0.2, "zombi_head", {
+              x: subMesh.scale[0] / hd.xDiv,
+              y: subMesh.scale[1] * hd.yMul,
+              z: subMesh.scale[2] / hd.zDiv
+            });
+            this._registeredStaticEntries.push(headEntry);
+          }
+        });
+        this._ready = true;
+        this.setIdle();
+        this.attachEvents();
+        resolve();
+      }, 250);
+    });
+  };
+  _playAnim(key, index) {
+    if (index === null || index === void 0) return;
+    if (this._currentAnimKey === key) return;
+    this._currentAnimKey = key;
+    const nowMs = performance.now();
+    this.zombie_bodies.forEach((subMesh) => {
+      if (key === "dead") {
+        subMesh.animationSpeed = 1e3;
+        subMesh.startTime = nowMs / subMesh.animationSpeed;
+      } else {
+        subMesh.animationSpeed = this._normalAnimSpeed;
+        subMesh.startTime = 0;
+      }
+      if (subMesh.animationIndex !== index) {
+        subMesh.playAnimationByIndex(index);
+      }
+    });
+    if (key === "dead") {
+      this._deadStartedAtMs = nowMs;
+      this._deadHoldActive = true;
+    } else {
+      this._deadHoldActive = false;
+    }
+  }
+  // Keep corpse frozen on the final death frame instead of looping 2x–3x
+  _updateDeadFreeze() {
+    if (!this._deadHoldActive || !this.zombie_bodies.length) return;
+    const elapsedSec = (performance.now() - this._deadStartedAtMs) * 1e-3;
+    const holdAtSec = Math.max(0.2, this._deadAnimDurationSec * 0.94);
+    if (elapsedSec >= holdAtSec) {
+      const nowMs = performance.now();
+      this.zombie_bodies.forEach((subMesh) => {
+        subMesh.startTime = nowMs / subMesh.animationSpeed - holdAtSec;
+      });
+    }
+  }
+  setWalk() {
+    const useCrawl = this.archetype === "zombie-crawl" && this.zombieAnims.crawl !== null;
+    if (useCrawl) {
+      this._playAnim("crawl", this.zombieAnims.crawl);
+    } else {
+      const idx = this.zombieAnims.walk !== null ? this.zombieAnims.walk : this.zombieAnims.crawl;
+      this._playAnim("walk", idx);
+    }
+  }
+  setSalute() {
+    const idx = this.zombieAnims.salute !== null ? this.zombieAnims.salute : this.zombieAnims.idle;
+    this._playAnim("salute", idx);
+  }
+  setDead() {
+    this._playAnim("dead", this.zombieAnims.dead);
+  }
+  setIdle() {
+    this._playAnim("idle", this.zombieAnims.idle);
+  }
+  setAttack() {
+    this._playAnim("attack", this.zombieAnims.attack);
+  }
+  _applyAnimKey(key) {
+    if (key === "crawl" || key === "walk" || key === "chase") this.setWalk();
+    else if (key === "attack") this.setAttack();
+    else if (key === "dead") this.setDead();
+    else if (key === "salute") this.setSalute();
+    else this.setIdle();
+  }
+  setAmbientColor(r2, b, g) {
+    this.core.getSceneObjectIfIncludes(this.name).forEach((part) => {
+      part.setAmbient(r2, b, g, 1);
+    });
+  }
+  setStartUpPosCreep() {
+    const pos2 = mapParams.zombie.startUpPositions["north"];
+    this.zombie_bodies.forEach((subMesh) => {
+      subMesh.position.setPosition(pos2[0], pos2[1], pos2[2]);
+    });
+  }
+  _pickSpawnKey() {
+    const keys = Object.keys(mapParams.zombie.startUpPositions);
+    const numbered = keys.filter((k) => k.startsWith("p"));
+    const pool = numbered.length ? numbered : keys;
+    return pool[randomIntFromTo(0, pool.length - 1)];
+  }
+  spawnPosZombie(idOrKey) {
+    const positions = mapParams.zombie.startUpPositions;
+    let key = typeof idOrKey === "string" && positions[idOrKey] ? idOrKey : positions["p" + idOrKey] ? "p" + idOrKey : this._pickSpawnKey();
+    const coords = positions[key];
+    if (!coords) return;
+    this._spawnKey = key;
+    this.respawnAt(coords[0], coords[1], coords[2]);
+  }
+  respawnAt(x2, y2, z) {
+    if (this._respawnTimer) {
+      clearTimeout(this._respawnTimer);
+      this._respawnTimer = null;
+    }
+    this.zombie_bodies.forEach((subMesh) => {
+      subMesh.position.setPosition(x2, y2, z);
+      subMesh.animationSpeed = this._normalAnimSpeed;
+      subMesh.startTime = 0;
+    });
+    this.isDead = false;
+    this.hp = this.creepHPReset;
+    this.aiState = "idle";
+    this.exposeDamage = false;
+    this._attackCooldownLeft = 0;
+    this._deadHoldActive = false;
+    this._currentAnimKey = null;
+    this.setIdle();
+    this._setCollisionEnabled(true);
+  }
+  _setCollisionEnabled(enabled) {
+    const cs = this.core.collisionSystem;
+    if (!cs) return;
+    if (!enabled) {
+      cs.staticEntries = cs.staticEntries.filter((e) => e.id !== this.name);
+      cs._staticGrid.forEach((cell, key) => {
+        const filtered = cell.filter((e) => e.id !== this.name);
+        if (filtered.length) cs._staticGrid.set(key, filtered);
+        else cs._staticGrid.delete(key);
+      });
+      return;
+    }
+    const alreadyRegistered = cs.staticEntries.some((e) => e.id === this.name);
+    if (alreadyRegistered || !this._registeredStaticEntries.length) return;
+    this._registeredStaticEntries.forEach((entry) => {
+      cs.registerStatic(entry.id, entry.pos, entry.radius, entry.group, entry.half);
+    });
+  }
+  updateEnergyBar() {
+  }
+  takeDamage(amount = 5, opts = {}) {
+    if (this.isDead) return;
+    const fromRemote = Boolean(opts.fromRemote);
+    if (!fromRemote && !this.isAuthority() && this.onDamageRequest) {
+      this.onDamageRequest(this, amount);
+      app.matrixSounds.play("zombie" + randomIntFromTo(1, 3));
+      return;
+    }
+    this.hp = Math.max(0, this.hp - amount);
+    this.updateEnergyBar();
+    app.matrixSounds.play("zombie" + randomIntFromTo(1, 3));
+    if (this.hp <= 0) {
+      this.die({ broadcast: !fromRemote && this.isAuthority(), killerId: opts.killerId || null });
+      app.matrixSounds.play("zombiedead");
+    } else if (this.onStateEvent && this.isAuthority()) {
+      this.onStateEvent("hit", this, { hp: this.hp });
+    }
+  }
+  die(opts = {}) {
+    if (this.isDead) return;
+    const shouldBroadcast = opts.broadcast !== void 0 ? opts.broadcast : this.isAuthority();
+    this.isDead = true;
+    this.hp = 0;
+    this.aiState = "dead";
+    this.exposeDamage = false;
+    this.setDead();
+    this._setCollisionEnabled(false);
+    dispatchEvent(new CustomEvent("zombie-die", { detail: { id: this.name, killerId: opts.killerId || null } }));
+    if (shouldBroadcast && this.onStateEvent) {
+      this.onStateEvent("die", this, { killerId: opts.killerId || null });
+    }
+    if (this.isAuthority()) {
+      if (this._respawnTimer) clearTimeout(this._respawnTimer);
+      const respawnDelayMs = Math.max(1200, Math.round(this._deadAnimDurationSec * 980));
+      this._respawnTimer = setTimeout(() => {
+        const key = this._pickSpawnKey();
+        const coords = mapParams.zombie.startUpPositions[key];
+        this.spawnPosZombie(key);
+        if (this.onStateEvent && coords) {
+          this.onStateEvent("respawn", this, { x: coords[0], y: coords[1], z: coords[2] });
+        }
+      }, respawnDelayMs);
+    }
+  }
+  getPlayerPosition() {
+    const target = this.getNearestTargetPlayer();
+    return target ? target.pos : null;
+  }
+  getNearestTargetPlayer() {
+    if (this.getTargetPlayers) {
+      const players = this.getTargetPlayers();
+      const head = this.zombie_bodies[0];
+      if (!head || !players?.length) return null;
+      const zp = vecOf(head.position);
+      let best = null;
+      let bestDistSq = Infinity;
+      for (const p of players) {
+        if (!p || p.isDead || !p.pos) continue;
+        const dx = p.pos.x - zp.x;
+        const dz = p.pos.z - zp.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          best = p;
+        }
+      }
+      return best;
+    }
+    const cam2 = app.getCamera();
+    return cam2 ? { id: "local", pos: vecOf(cam2.position), isLocal: true } : null;
+  }
+  getNetState() {
+    const head = this.zombie_bodies[0];
+    if (!head) return null;
+    return {
+      id: this.name,
+      x: Math.round(head.position.x * 100) / 100,
+      y: Math.round(head.position.y * 100) / 100,
+      z: Math.round(head.position.z * 100) / 100,
+      r: Math.round((head.rotation.y || 0) * 10) / 10,
+      s: this.aiState,
+      h: Math.round(this.hp * 10) / 10,
+      d: this.isDead ? 1 : 0
+    };
+  }
+  applyNetState(state) {
+    if (!state) return;
+    this._netTarget = state;
+    if (state.d && !this.isDead) {
+      this.isDead = true;
+      this.hp = 0;
+      this.aiState = "dead";
+      this.exposeDamage = false;
+      this.setDead();
+      this._setCollisionEnabled(false);
+    } else if (!state.d && this.isDead) {
+      this.respawnAt(state.x, state.y, state.z);
+    } else {
+      this.hp = state.h;
+      this.aiState = state.s || this.aiState;
+    }
+  }
+  isPlayerInFront(zombiePos, rotYDeg, playerPos) {
+    const zp = vecOf(zombiePos);
+    const rad = (rotYDeg || 0) * DEG2RAD;
+    const fx = Math.sin(rad);
+    const fz = Math.cos(rad);
+    const dx = playerPos.x - zp.x;
+    const dz = playerPos.z - zp.z;
+    const len2 = Math.sqrt(dx * dx + dz * dz) || 1;
+    return dx / len2 * fx + dz / len2 * fz > 0;
+  }
+  rotateStep(current, target, maxStepDeg) {
+    let diff = (target - current + 540) % 360 - 180;
+    const clamped = Math.max(-maxStepDeg, Math.min(maxStepDeg, diff));
+    return (current + clamped + 360) % 360;
+  }
+  /**
+   * Sample highest walkable floor/stair/step surface under (x, z)
+   * that is below currentY or within climbable maxStepUp height.
+   */
+  _sampleWalkableY(x2, currentY, z, radius = 0.45) {
+    const cs = this.core.collisionSystem;
+    cs._getNeighborCells(x2, currentY, z, cs._staticGrid, cs._staticNeighbors);
+    const neighbors = cs._staticNeighbors;
+    const maxStepUp = this.aiConfig.maxStepUp;
+    const maxDropSearch = 5;
+    const footY = currentY - this._cfg.yOffset;
+    let bestTop = -Infinity;
+    for (let i = 0; i < neighbors.length; i++) {
+      const entry = neighbors[i];
+      if (entry.id === this.name) continue;
+      if (entry.group === "enemy" || entry.group === "zombi_head") continue;
+      const h = entry.half ?? { x: 1, y: 1, z: 1 };
+      if (Math.abs(x2 - entry.pos.x) > h.x + radius * 0.6) continue;
+      if (Math.abs(z - entry.pos.z) > h.z + radius * 0.6) continue;
+      const top = entry.pos.y + h.y;
+      if (top <= footY + maxStepUp && top >= footY - maxDropSearch) {
+        if (top > bestTop) bestTop = top;
+      }
+    }
+    return bestTop > -Infinity ? bestTop + this._cfg.yOffset : currentY;
+  }
+  /**
+   * Resolve horizontal wall collisions while treating stair steps (height <= maxStepUp)
+   * as climbable instead of solid walls!
+   */
+  resolveStaticCollisionXZ(candidateX, candidateY, candidateZ, radius = 0.5) {
+    const cs = this.core.collisionSystem;
+    const stepUp = this.aiConfig.maxStepUp;
+    const footY = candidateY - this._cfg.yOffset;
+    cs._getNeighborCells(candidateX, candidateY, candidateZ, cs._staticGrid, cs._staticNeighbors);
+    const fakePos = { x: candidateX, y: candidateY, z: candidateZ };
+    const neighbors = cs._staticNeighbors;
+    for (let i = 0; i < neighbors.length; i++) {
+      const entry = neighbors[i];
+      if (entry.group === "floor") continue;
+      if (entry.id === this.name) continue;
+      if (entry.group === "enemy" || entry.group === "zombi_head") continue;
+      const h = entry.half ?? { x: 1, y: 1, z: 1 };
+      const objTop = entry.pos.y + h.y;
+      const objBottom = entry.pos.y - h.y;
+      if (objTop <= footY + stepUp || footY + 1.2 <= objBottom) continue;
+      const dx = fakePos.x - entry.pos.x;
+      const dz = fakePos.z - entry.pos.z;
+      const overlapX = radius + h.x - Math.abs(dx);
+      const overlapZ = radius + h.z - Math.abs(dz);
+      if (overlapX <= 0 || overlapZ <= 0) continue;
+      if (overlapX < overlapZ) {
+        fakePos.x += dx < 0 ? -overlapX : overlapX;
+      } else {
+        fakePos.z += dz < 0 ? -overlapZ : overlapZ;
+      }
+    }
+    fakePos.y = this._sampleWalkableY(fakePos.x, candidateY, fakePos.z, radius);
+    return fakePos;
+  }
+  moveTowardPlayer(zombiePos, rotYDeg, playerPos) {
+    const zp = vecOf(zombiePos);
+    const dx = playerPos.x - zp.x;
+    const dz = playerPos.z - zp.z;
+    const dist2 = Math.sqrt(dx * dx + dz * dz);
+    if (dist2 < 1e-4) return rotYDeg;
+    const nx = dx / dist2;
+    const nz = dz / dist2;
+    const targetAngleY = (Math.atan2(nx, nz) * RAD2DEG + 360) % 360;
+    const newRotY = this.rotateStep(rotYDeg || 0, targetAngleY, this.aiConfig.rotationStepDeg);
+    const step = Math.min(this.aiConfig.stepDistance, Math.max(0, dist2 - this.aiConfig.attackRange));
+    if (step > 0) {
+      const rawX = zp.x + nx * step;
+      const rawZ = zp.z + nz * step;
+      const resolved = this.resolveStaticCollisionXZ(rawX, zp.y, rawZ, this.aiConfig.collisionRadius);
+      const dy = resolved.y - zp.y;
+      const clampedY = zp.y + Math.max(-0.45, Math.min(0.45, dy));
+      zombiePos.translateByXYZ(resolved.x, clampedY, resolved.z);
+    }
+    return newRotY;
+  }
+  _applyDamageToLocal(amount) {
+    if (app.player?.isDead) return;
+    app.matrixSounds.play("zombie2");
+    app.player.takeDamage(amount);
+    app.energy?.setValue(app.player.energy);
+    flashDamageOverlay();
+  }
+  _checkLocalContactPunishment(head) {
+    const cam2 = app.getCamera();
+    if (!cam2?.position || app.player?.isDead) return false;
+    const zp = vecOf(head.position);
+    const px = cam2.position[0];
+    const py = cam2.position[1];
+    const pz = cam2.position[2];
+    const dy = Math.abs(py - zp.y);
+    if (dy > 2.6) {
+      this._wasTouchingLocal = false;
+      return false;
+    }
+    const dx = px - zp.x;
+    const dz = pz - zp.z;
+    const touchR = this.aiConfig.touchRadius;
+    const touching = dx * dx + dz * dz <= touchR * touchR;
+    if (this._touchCooldownLeft > 0) this._touchCooldownLeft--;
+    if (touching) {
+      if (!this._wasTouchingLocal && this._touchCooldownLeft <= 0) {
+        this._wasTouchingLocal = true;
+        this._touchCooldownLeft = Math.max(18, Math.round(this.attackCooldownTicks * 0.65));
+        this._attackCooldownLeft = this.attackCooldownTicks;
+        this._applyDamageToLocal(this.aiConfig.touchDamage);
+      } else if (this._touchCooldownLeft <= 0) {
+        this._touchCooldownLeft = this.attackCooldownTicks;
+        this._attackCooldownLeft = this.attackCooldownTicks;
+        this._applyDamageToLocal(this.attackDamage);
+      }
+      return true;
+    }
+    this._wasTouchingLocal = false;
+    return false;
+  }
+  resolveAttack(target) {
+    if (this._attackCooldownLeft > 0) {
+      this._attackCooldownLeft--;
+      return;
+    }
+    this._attackCooldownLeft = this.attackCooldownTicks;
+    this.exposeDamage = true;
+    this.setAttack();
+    if (target && !target.isLocal && this.onAttackTarget) {
+      app.matrixSounds.play("zombie2");
+      this.onAttackTarget(target.id, this.attackDamage, this.name);
+    } else if (target?.isLocal) {
+      this._applyDamageToLocal(this.attackDamage);
+    }
+  }
+  distanceXZ(a, b) {
+    const dx = a.x - b.x;
+    const dz = a.z - b.z;
+    return Math.sqrt(dx * dx + dz * dz);
+  }
+  navigateStep() {
+    if (!this._ready || !this.zombie_bodies.length) return;
+    if (app.getCamera().position[1] < -10) {
+      app.player.die();
+    }
+    if (this.isDead) {
+      this._updateDeadFreeze();
+      this._wasTouchingLocal = false;
+      return;
+    }
+    const head = this.zombie_bodies[0];
+    const touchingLocal = this._checkLocalContactPunishment(head);
+    if (!this.isAuthority()) {
+      if (this._netTarget) {
+        const t2 = this._netTarget;
+        const p = head.position;
+        const blend = 0.22;
+        p.setPosition(
+          p.x + (t2.x - p.x) * blend,
+          p.y + (t2.y - p.y) * blend,
+          p.z + (t2.z - p.z) * blend
+        );
+        const curY = head.rotation.y || 0;
+        const diff = (t2.r - curY + 540) % 360 - 180;
+        const nextY = (curY + diff * blend + 360) % 360;
+        this.zombie_bodies.forEach((subMesh) => {
+          subMesh.rotation.y = nextY;
+        });
+        this._applyAnimKey(touchingLocal ? "attack" : t2.s);
+      }
+      return;
+    }
+    const target = this.getNearestTargetPlayer();
+    const playerPos = target?.pos || null;
+    if (!playerPos) {
+      if (this.aiState !== "idle") {
+        this.aiState = "idle";
+        this.setIdle();
+      }
+      return;
+    }
+    this.creepFocusAttackOn = target;
+    const zp = vecOf(head.position);
+    const dy = Math.abs(playerPos.y - zp.y);
+    const dist2 = this.distanceXZ(zp, playerPos);
+    const inFront = this.isPlayerInFront(head.position, head.rotation.y, playerPos);
+    const detectRange = inFront ? this.aiConfig.detectRangeFront : this.aiConfig.detectRangeBack;
+    if (dist2 > detectRange && !touchingLocal) {
+      if (this.aiState !== "idle") {
+        this.aiState = "idle";
+        this.setIdle();
+      }
+      this.exposeDamage = false;
+      return;
+    }
+    if (dist2 <= this.aiConfig.attackRange && dy <= 2.6 || touchingLocal) {
+      if (this.aiState !== "attack") {
+        this.aiState = "attack";
+        this.setAttack();
+      }
+      if (!(target?.isLocal && touchingLocal)) {
+        this.resolveAttack(target);
+      }
+      return;
+    }
+    if (this.aiState !== "chase") {
+      this.aiState = "chase";
+      this.setWalk();
+    }
+    if (this._attackCooldownLeft > 0) this._attackCooldownLeft--;
+    const newRotY = this.moveTowardPlayer(head.position, head.rotation.y, playerPos);
+    this.zombie_bodies.forEach((subMesh) => {
+      subMesh.rotation.y = newRotY;
+    });
+    this.exposeDamage = false;
+  }
+  _rotAnimHandle = null;
+  smoothRotateTo(subMesh, targetY, durationMs = 900) {
+    if (this._rotAnimHandle) cancelAnimationFrame(this._rotAnimHandle);
+    const startY = subMesh.rotation.y;
+    let diff = (targetY - startY + 540) % 360 - 180;
+    const startTime = performance.now();
+    const step = (now) => {
+      const t2 = Math.min(1, (now - startTime) / durationMs);
+      subMesh.rotation.y = (startY + diff * t2 + 360) % 360;
+      if (t2 < 1) {
+        this._rotAnimHandle = requestAnimationFrame(step);
+      } else {
+        this._rotAnimHandle = null;
+      }
+    };
+    this._rotAnimHandle = requestAnimationFrame(step);
+  }
+  attachEvents() {
+    app.autoUpdate.push({ update: () => {
+      this.navigateStep();
+    } });
+    addEventListener(`animationEnd-${this.zombie_bodies[0].name}`, () => {
+      if (this.isDead || !this.isAuthority()) return;
+      if (randomIntFromTo(0, 50) < 1) {
+        app.matrixSounds.play("zombie" + randomIntFromTo(1, 4));
+      }
+    });
+  }
+};
+
+// src/engine/plugin/player-object/player.js
+var tiers = [
+  { threshold: 500, text: "GODLIKE" },
+  { threshold: 250, text: "UNSTOPPABLE" },
+  { threshold: 100, text: "RAMPAGE" },
+  { threshold: 50, text: "KILLING SPREE" },
+  { threshold: 25, text: "WARMING UP" },
+  { threshold: 10, text: "FIRST BLOOD" },
+  { threshold: 2, text: "JUNIO ZOMBIE KILLER" },
+  { threshold: 0, text: "WEEKEND WARRIOR" }
+];
+var Player = class {
+  constructor(o2 = {}) {
+    this.name = o2.name || "local_player";
+    this.respawnItemsInterval = o2.respawnItemsInterval || 12e4;
+    this.typeOfController = o2.typeOfController || "fps";
+    this.maxEnergy = o2.maxEnergy ?? 100;
+    this.energy = o2.energy ?? this.maxEnergy;
+    this.lives = o2.lives ?? 1;
+    this.ammo = o2.ammo ?? 100;
+    this.armor = o2.armor ?? false;
+    this.kills = o2.kills ?? 0;
+    this.isDead = false;
+    this.onEnergyChange = o2.onEnergyChange || null;
+    this._killTiersHit = /* @__PURE__ */ new Set();
+    this.attachEvents();
+  }
+  attachEvents() {
+    addEventListener("pickup-collected", (e) => {
+      const { type: type2 } = e.detail.entry;
+      if (type2 === "energy") {
+        app.player.heal(e.detail.entry);
+      } else if (type2 === "ammo") {
+        app.player.gotAmmo(e.detail.entry);
+      } else if (type2 === "armor") {
+        app.player.gotArmor(e.detail.entry);
+      }
+    });
+    addEventListener("zombie-die", () => {
+      this.addKill(1);
+    });
+  }
+  setEnergy(value) {
+    this.energy = Math.max(0, Math.min(this.maxEnergy, value));
+    this.onEnergyChange?.(this.energy);
+    if (this.energy <= 0) this.die();
+  }
+  takeDamage(amount) {
+    if (this.isDead) return;
+    if (this.armor === true) {
+      amount = amount * 0.75;
+    }
+    this.setEnergy(this.energy - amount);
+  }
+  heal(entry) {
+    let { amount } = entry;
+    amount = parseInt(amount);
+    if (this.isDead) return;
+    this.setEnergy(this.energy + amount);
+    app.matrixSounds.play("feelgood");
+    setTimeout(() => {
+      app.gameMap.respawnMapItem("energy", entry.id);
+    }, this.respawnItemsInterval);
+  }
+  die() {
+    this.energy = 0;
+    app.energy.setValue(0);
+    if (this.isDead) return;
+    this.isDead = true;
+    this.lives = Math.max(0, this.lives - 1);
+    for (const t2 of tiers) {
+      if (this.kills >= t2.threshold && !this._killTiersHit.has(t2.threshold)) {
+        mb.show(`${t2.text} \u2014 ${this.kills} KILLS.`, void 0, 5e3);
+        this._killTiersHit.add(t2.threshold);
+        app.getCamera().removeKeyboard();
+        MobileDOM.addButton(`GAME OVER ${t2.text} YOUR SCORE ${this.kills} kills.`, () => {
+          location.reload();
+        }, void 0, {
+          fontSize: 12,
+          size: isMobile() === true ? 200 : 240,
+          bottom: 40,
+          left: isMobile() === true ? 30 : 45,
+          color: "orangered"
+        });
+        if (document.pointerLockElement === app.canvas) {
+          document.exitPointerLock();
+        }
+        break;
+      }
+    }
+  }
+  respawn(fullEnergy = true) {
+    if (this.lives <= 0) return false;
+    this.isDead = false;
+    if (fullEnergy) this.setEnergy(this.maxEnergy);
+    return true;
+  }
+  addKill(n2 = 1) {
+    this.kills += n2;
+    byId("player-status").textContent = "Kills " + this.kills;
+  }
+  useAmmo(n2 = 1) {
+    if (this.ammo < n2) return false;
+    this.ammo -= n2;
+    byId("player-ammo").textContent = "Ammo " + this.ammo;
+    return true;
+  }
+  gotArmor(entry) {
+    this.armor = true;
+    byId("player-armor").textContent = "Armor " + (this.armor === true ? "YES" : "NO");
+    app.matrixSounds.play("feelgood");
+    setTimeout(() => {
+      this.armor = false;
+      byId("player-armor").textContent = "Armor NO";
+      app.gameMap.respawnMapItem("armor", entry.id);
+    }, this.respawnItemsInterval);
+  }
+  gotAmmo(entry) {
+    const { amount } = entry;
+    const n2 = parseInt(amount);
+    this.ammo += n2;
+    byId("player-ammo").textContent = "Ammo " + this.ammo;
+    app.matrixSounds.play("feelgood");
+    setTimeout(() => {
+      app.gameMap.respawnMapItem("ammo", entry.id);
+    }, this.respawnItemsInterval);
+  }
 };
 
 // src/engine/networking/native-webrtc.js
@@ -45524,6 +49865,10 @@ var NativeWebRTC = class {
     this.channels = /* @__PURE__ */ new Map();
     this.pendingIce = /* @__PURE__ */ new Map();
     this.localStream = null;
+    this.localMediaPromise = null;
+    this.localVideoElement = null;
+    this.remoteMedia = /* @__PURE__ */ new Map();
+    this.localStreamReadyDispatched = false;
     this.socket = null;
     this.id = null;
     this.closed = false;
@@ -45556,8 +49901,22 @@ var NativeWebRTC = class {
       leaveGamePlay() {
       }
     };
-    this.domManipulation = { hideNetPanel() {
-    } };
+    this.domManipulation = {
+      hideNetPanel: () => {
+        const panel = document.getElementById("matrix-net");
+        const title = document.getElementById("netHeaderTitle");
+        if (!panel || !title) return;
+        if (panel.classList.contains("hide-by-vertical")) {
+          panel.classList.remove("hide-by-vertical");
+          panel.classList.add("show-by-vertical");
+          title.innerText = "HIDE";
+        } else {
+          panel.classList.remove("show-by-vertical");
+          panel.classList.add("hide-by-vertical");
+          title.innerText = "SHOW";
+        }
+      }
+    };
     this.sendOnlyData = (data) => this.send(data);
     this.send = (data, targets) => {
       const payload = JSON.stringify(data);
@@ -45566,17 +49925,15 @@ var NativeWebRTC = class {
       this.channels.forEach((channel, peerId) => {
         if ((!wanted || wanted.has(peerId)) && channel.readyState === "open") channel.send(payload);
       });
-      console.log("[WEBRTC SEND]", {
-        localId: this.id,
-        targets: [...this.channels.keys()],
-        data
-      });
     };
     this.fetchInfo = () => this.getPeers();
     this.closeSession = () => this.leaveSession();
-    this.ready = this.joinSession();
+    this.ready = Promise.resolve(this);
+    this.loadNetHTML();
   }
   async joinSession() {
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) return this;
+    this.closed = false;
     const protocol = this.options.protocol || (location.protocol === "https:" ? "wss:" : "ws:");
     const host = this.options.signalingUrl || this.options.url || protocol + "//" + (this.options.domain || location.hostname) + ":" + (this.options.port || 2020);
     console.log("[NativeWebRTC] connecting to signaling server:", host, "room:", this.sessionName);
@@ -45612,6 +49969,161 @@ var NativeWebRTC = class {
     dispatchEvent(new CustomEvent("setupSessionObject", { detail: this.session }));
     return this;
   }
+  async loadNetHTML() {
+    try {
+      const response = await fetch("./networking/broadcaster2.html");
+      if (!response.ok) throw new Error("Could not load broadcaster2.html: " + response.status);
+      const html = await response.text();
+      const panel = document.getElementById("matrix-net");
+      if (!panel) {
+        console.warn("[NativeWebRTC] #matrix-net container is missing; networking UI was not mounted");
+        return;
+      }
+      panel.style.display = "block";
+      panel.innerHTML = html;
+      const sessionInput = document.getElementById("sessionName");
+      const joinButton = document.getElementById("join-btn");
+      const closeButton = document.getElementById("buttonCloseSession");
+      const leaveButton = document.getElementById("buttonLeaveSession");
+      const headerButton = document.getElementById("netHeaderTitle");
+      if (sessionInput) sessionInput.value = this.sessionName;
+      joinButton?.addEventListener("click", async (event) => {
+        event.preventDefault();
+        if (sessionInput && sessionInput.value.trim()) this.sessionName = sessionInput.value.trim();
+        joinButton.disabled = true;
+        joinButton.textContent = "Connecting...";
+        try {
+          await this.joinSession();
+        } catch (error) {
+          console.error("[NativeWebRTC] join failed:", error);
+          this._setUIStatus("Connection failed: " + error.message);
+          joinButton.disabled = false;
+          joinButton.textContent = "Join!";
+        }
+      });
+      closeButton?.addEventListener("click", () => this.leaveSession());
+      leaveButton?.addEventListener("click", () => this.leaveSession());
+      headerButton?.addEventListener("click", () => this.domManipulation.hideNetPanel());
+      this._setUIStatus("Ready to join");
+      console.log("%c[NativeWebRTC] broadcaster2 UI mounted", LOG_MATRIX);
+    } catch (error) {
+      console.error("[NativeWebRTC] networking UI error:", error);
+    }
+  }
+  _setUIStatus(message) {
+    const title = document.getElementById("session-title");
+    if (title) title.textContent = message;
+  }
+  _showJoinedUI() {
+    const joinContainer = document.getElementById("pwa-container-2");
+    const session2 = document.getElementById("session");
+    if (joinContainer) joinContainer.style.display = "none";
+    if (session2) session2.style.display = "block";
+    this._setUIStatus("Session: " + this.sessionName);
+  }
+  _showJoinUI() {
+    const joinContainer = document.getElementById("pwa-container-2");
+    const session2 = document.getElementById("session");
+    const videoContainer = document.getElementById("video-container");
+    if (joinContainer) joinContainer.style.display = "block";
+    if (session2) session2.style.display = "none";
+    if (videoContainer) videoContainer.innerHTML = "";
+    const joinButton = document.getElementById("join-btn");
+    if (joinButton) {
+      joinButton.disabled = false;
+      joinButton.textContent = "Join!";
+    }
+  }
+  _showLocalStream(stream) {
+    let video = this.localVideoElement || document.getElementById("native-local-video");
+    if (!video) {
+      video = document.createElement("video");
+      video.id = "native-local-video";
+      video.autoplay = true;
+      video.muted = true;
+      video.playsInline = true;
+      Object.assign(video.style, {
+        position: "fixed",
+        bottom: "16px",
+        right: "16px",
+        width: "180px",
+        aspectRatio: "16/9",
+        objectFit: "cover",
+        borderRadius: "8px",
+        border: "2px solid rgba(255,255,255,0.3)",
+        zIndex: "999"
+      });
+      document.body.appendChild(video);
+    }
+    this.localVideoElement = video;
+    if (video.srcObject !== stream) video.srcObject = stream;
+    video.play().catch((error) => console.warn("[NativeWebRTC] local preview autoplay blocked:", error));
+    if (!this.localStreamReadyDispatched) {
+      this.localStreamReadyDispatched = true;
+      const detail = { connection: this.connection, stream, videoElement: video };
+      dispatchEvent(new CustomEvent("LOCAL-STREAM-READY", { detail }));
+      const trackId = stream.getVideoTracks?.()[0]?.id || null;
+      dispatchEvent(new CustomEvent("streamPlaying", {
+        detail: { peerId: this.id, connectionId: this.connection.connectionId || this.id, stream, trackId, isLocal: true, target: { id: "local-video", videos: [{ video }] } }
+      }));
+    }
+    return video;
+  }
+  async _showRemoteStream(peerId, stream) {
+    if (!stream) return null;
+    const container = document.getElementById("video-container");
+    if (!container) return null;
+    let media = this.remoteMedia.get(peerId);
+    let wrapper = document.getElementById("native-remote-" + peerId);
+    let video = media?.video || document.getElementById("remote-video-" + peerId);
+    if (!video) {
+      wrapper = document.createElement("div");
+      wrapper.id = "native-remote-" + peerId;
+      wrapper.dataset.peerId = peerId;
+      Object.assign(wrapper.style, {
+        display: "inline-block",
+        width: "calc(50% - 4px)",
+        overflow: "hidden",
+        background: "#000",
+        aspectRatio: "16/9",
+        margin: "2px"
+      });
+      video = document.createElement("video");
+      video.id = "remote-video-" + peerId;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = false;
+      Object.assign(video.style, {
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        display: "block"
+      });
+      wrapper.appendChild(video);
+      container.appendChild(wrapper);
+    } else if (!wrapper) {
+      wrapper = video.parentElement;
+    }
+    if (video.srcObject !== stream) video.srcObject = stream;
+    this.remoteMedia.set(peerId, { video, wrapper, stream });
+    try {
+      await video.play();
+    } catch (error) {
+      console.warn("[NativeWebRTC] remote video autoplay blocked:", peerId, error);
+    }
+    const trackId = stream.getVideoTracks?.()[0]?.id || null;
+    const detail = {
+      peerId,
+      connectionId: peerId,
+      stream,
+      trackId,
+      isLocal: false,
+      target: { id: video.id, videos: [{ video }] }
+    };
+    dispatchEvent(new CustomEvent("streamPlaying", { detail }));
+    dispatchEvent(new CustomEvent("webrtc-track", { detail: { peerId, stream, videoElement: video } }));
+    return video;
+  }
   _signal(message) {
     if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
@@ -45621,6 +50133,7 @@ var NativeWebRTC = class {
       this.id = message.id;
       this.connection.connectionId = this.id;
       dispatchEvent(new CustomEvent("net-ready", { detail: { id: this.id, room: message.room } }));
+      this._showJoinedUI();
       (message.peers || []).forEach((peer2) => this._createPeer(peer2.id, true));
       return;
     }
@@ -45633,7 +50146,6 @@ var NativeWebRTC = class {
     if (message.type === "peer-left") {
       console.log("[NativeWebRTC] REMOTE PEER LEFT:", message.id);
       this._dropPeer(message.id);
-      dispatchEvent(new CustomEvent("connectionDestroyed", { detail: { connectionId: message.id } }));
       return;
     }
     if (message.type === "error") {
@@ -45645,6 +50157,7 @@ var NativeWebRTC = class {
     if (!peer) return;
     try {
       if (message.type === "offer") {
+        if (peer.mediaReady) await peer.mediaReady;
         await peer.setRemoteDescription(message.description);
         const answer = await peer.createAnswer();
         await peer.setLocalDescription(answer);
@@ -45694,14 +50207,55 @@ var NativeWebRTC = class {
         text: event.errorText
       });
     };
-    if (this.options.media) {
-      try {
-        if (!this.localStream) this.localStream = await navigator.mediaDevices.getUserMedia(this.options.media === true ? { audio: true, video: true } : this.options.media);
-        this.localStream.getTracks().forEach((track) => pc.addTrack(track, this.localStream));
-      } catch (error) {
-        console.warn("[NativeWebRTC] media permission/device error:", error);
+    pc.ontrack = (event) => {
+      console.log("[NativeWebRTC] REMOTE TRACK RECEIVED:", peerId, {
+        kind: event.track.kind,
+        trackId: event.track.id,
+        readyState: event.track.readyState,
+        streams: event.streams?.length || 0,
+        transceiverDirection: event.transceiver?.currentDirection
+      });
+      const stream = event.streams[0] || new MediaStream([event.track]);
+      if (event.track.kind === "video") {
+        this._showRemoteStream(peerId, stream).catch((error) => {
+          console.warn("[NativeWebRTC] could not attach remote stream:", peerId, error);
+        });
       }
-    }
+    };
+    pc.mediaReady = (async () => {
+      if (!this.options.media) return;
+      try {
+        if (!this.localStream) {
+          if (!this.localMediaPromise) {
+            this.localMediaPromise = navigator.mediaDevices.getUserMedia(
+              this.options.media === true ? { audio: true, video: true } : this.options.media
+            ).then((stream) => {
+              this.localStream = stream;
+              return stream;
+            }).catch((error) => {
+              this.localMediaPromise = null;
+              throw error;
+            });
+          }
+          await this.localMediaPromise;
+        }
+        this.localStream.getTracks().forEach((track) => {
+          const alreadyAdded = pc.getSenders().some((sender) => sender.track === track);
+          if (!alreadyAdded) pc.addTrack(track, this.localStream);
+        });
+        console.log("[NativeWebRTC] LOCAL MEDIA READY:", peerId, {
+          tracks: this.localStream.getTracks().map((track) => ({
+            kind: track.kind,
+            readyState: track.readyState,
+            enabled: track.enabled
+          }))
+        });
+        this._showLocalStream(this.localStream);
+      } catch (error) {
+        console.warn("[NativeWebRTC] media permission/device error:", peerId, error);
+      }
+    })();
+    await pc.mediaReady;
     if (initiator) {
       const channel = pc.createDataChannel("matrix-engine");
       this._bindChannel(peerId, channel);
@@ -45710,10 +50264,6 @@ var NativeWebRTC = class {
     }
     pc.onicecandidate = (event) => {
       if (event.candidate) this._signal({ type: "ice-candidate", to: peerId, candidate: event.candidate });
-    };
-    pc.ontrack = (event) => {
-      dispatchEvent(new CustomEvent("webrtc-track", { detail: { peerId, stream: event.streams[0], track: event.track } }));
-      dispatchEvent(new CustomEvent("streamPlaying", { detail: { peerId, stream: event.streams[0], track: event.track } }));
     };
     if (initiator) {
       const offer = await pc.createOffer();
@@ -45725,18 +50275,7 @@ var NativeWebRTC = class {
   _bindChannel(peerId, channel) {
     this.channels.set(peerId, channel);
     channel.onmessage = (event) => {
-      console.log("[WEBRTC CHANNEL MESSAGE]", {
-        localId: this.id,
-        remotePeerId: peerId,
-        data: event.data
-      });
       let data = event.data;
-      console.log("[WEBRTC RECEIVED]", data);
-      console.log("[WEBRTC MESSAGE]", {
-        peerId,
-        localId: this.peerId,
-        data
-      });
       try {
         data = JSON.parse(data);
       } catch (_) {
@@ -45769,6 +50308,18 @@ var NativeWebRTC = class {
     this.peers.delete(peerId);
     this.channels.delete(peerId);
     this.pendingIce.delete(peerId);
+    const media = this.remoteMedia.get(peerId);
+    if (media) {
+      media.video.pause();
+      media.video.srcObject = null;
+      media.video.remove();
+      media.wrapper?.remove();
+      this.remoteMedia.delete(peerId);
+    } else {
+      document.getElementById("native-remote-" + peerId)?.remove();
+      document.getElementById("remote-video-" + peerId)?.remove();
+    }
+    dispatchEvent(new CustomEvent("connectionDestroyed", { detail: { connectionId: peerId } }));
   }
   getPeers() {
     return Array.from(this.peers.keys());
@@ -45778,8 +50329,23 @@ var NativeWebRTC = class {
     this.closed = true;
     console.log("[NativeWebRTC] leaving session:", this.sessionName);
     this.peers.forEach((_, id2) => this._dropPeer(id2));
-    if (this.localStream) this.localStream.getTracks().forEach((track) => track.stop());
+    if (this.localStream) {
+      this.localStream.getTracks().forEach((track) => track.stop());
+      this.localStream = null;
+      this.localMediaPromise = null;
+    }
     if (this.socket) this.socket.close();
+    this.socket = null;
+    if (this.localVideoElement) {
+      this.localVideoElement.pause();
+      this.localVideoElement.srcObject = null;
+      this.localVideoElement.remove();
+      this.localVideoElement = null;
+    } else {
+      document.getElementById("native-local-video")?.remove();
+    }
+    this.localStreamReadyDispatched = false;
+    this._showJoinUI();
     dispatchEvent(new CustomEvent("net-left", { detail: { room: this.sessionName } }));
   }
 };
@@ -46350,172 +50916,1096 @@ var StreamSlotManager = {
   }
 };
 
-// examples/apps/public-chat/freeky-chat.js
-var loadFreekyChat = function() {
-  let MYCUBE;
-  let PLANE;
-  let freekyChat = new MatrixEngineWGPU({
+// examples/games/first-person-shooter/hang3d.js
+var multiplayerQuery = new URLSearchParams(window.location.search);
+var isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+var wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+var multiplayerDefaults = {
+  room: multiplayerQuery.get("room") || "hang3d-arena",
+  signalingUrl: multiplayerQuery.get("signal") || (isLocalHost ? `${wsProtocol}//${location.hostname}:2020` : `${wsProtocol}//${location.host}/signal`)
+};
+function angleDeltaDeg(from, to) {
+  return (to - from + 540) % 360 - 180;
+}
+var loadHang3d = function() {
+  let app2 = new MatrixEngineWGPU({
     canvasSize: "fullscreen",
-    useCannon: true,
     fastRender: 0.9,
+    render: "culling",
+    cullingRange: 1300,
+    dontUsePhysics: true,
     MAX_SPOTLIGHTS: 1,
     MAX_BONES: 0,
+    LOAD_AFTER_CLICK_MOBILE: false,
+    MOUSE_SENS: 5e-3,
+    TOUCH_SENS: 0.01,
     mainCameraParams: {
-      type: "WASD",
+      type: "firstPersonCamera",
+      usePointerEvents: true,
       responseCoef: 1e3
     },
-    clearColor: { r: 0, b: 0.122, g: 0.122, a: 1 }
+    clearColor: { r: 0, b: 0, g: 0, a: 1 }
   }, () => {
-    freekyChat.addLight();
-    addRaycastsListener();
-    addEventListener("PhysicsReady", () => {
-      downloadMeshes({
-        cube: "./res/meshes/blender/cube.obj",
-        plane: "./res/meshes/blender/plane-sub10.obj",
-        ball: "./res/meshes/shapes/sphere-uv-cilinder-proj.obj",
-        reel: "./res/meshes/obj/reel.obj"
-      }, onGround, { scale: [1, 1, 1] });
-      freekyChat.matrixPhysics.speedUpSimulation(2);
-      freekyChat.net = activateNet2({
-        backend: "webrtc",
-        sessionName: "beast-room-01",
-        domain: "https://localhost",
-        signalingUrl: "ws://localhost:2020",
-        media: true
-      });
-      addEventListener("net-ready", () => {
-        console.log("net-ready- net-ready");
-      });
-      const W = 8;
-      const H = 8;
-      const NX = 10;
-      const NY = 10;
-      PLANE = app.addProceduralMeshObj({
-        position: { x: 0, y: 15, z: -10 },
-        scale: [1, 1, 1],
-        name: "test",
-        resolutionU: NX,
-        resolutionV: NY,
-        texturesPaths: ["./res/meshes/obj/modelpack19/hand-logo.webp"],
-        meshA: MeshMorpher.clothPlane(W, H),
-        meshB: MeshMorpher.clothPlane(W, H),
-        physics: {
-          enabled: true,
-          geometry: "Cloth",
-          nx: NX,
-          ny: NY,
-          width: W,
-          height: H,
-          pinTop: true
+    app2.collisionSystem = new CollisionSystem(app2);
+    app2.addLight();
+    addRaycastsAABBListener(void 0, "mousedown");
+    app2.activateHZB();
+    app2.activateBloomEffect();
+    app2.matrixSounds.createAudio("music", "res/audios/cage_of_steel.mp3", 1);
+    app2.matrixSounds.audios.music.loop = true;
+    app2.matrixSounds.audios.music.volume = 0.2;
+    app2.matrixSounds.createAudio("shot", "res/audios/gun/gunshot.mp3", 3);
+    app2.matrixSounds.createAudio("zombie1", "res/audios/zombie/zombie-1.mp3", 2);
+    app2.matrixSounds.createAudio("zombie2", "res/audios/zombie/zombie-2.mp3", 2);
+    app2.matrixSounds.createAudio("zombie3", "res/audios/zombie/zombie-9.mp3", 2);
+    app2.matrixSounds.createAudio("zombie4", "res/audios/zombie/zombie-16.mp3", 2);
+    app2.matrixSounds.createAudio("zombiedead", "res/audios/zombie/zombie-10.mp3", 2);
+    app2.matrixSounds.createAudio("feelgood", "res/audios/feel.mp3", 1);
+    app2.UI = new hang3dUI();
+    MobileDOM.addButton("T", () => {
+    }, void 0, {
+      image: "./res/textures/shooter/s.webp",
+      left: isMobile() === true ? 41 : 46.5,
+      bottom: isMobile() === true ? 40 : 42.5,
+      color: "black",
+      size: innerHeight / 10
+    });
+    app2.energy = MobileDOM.addProgressBar({
+      width: innerWidth / 3,
+      height: 30,
+      size: innerWidth / 3,
+      bottom: 82.5,
+      left: 33,
+      color: "#00bcd4"
+    });
+    app2.energy.setValue(100);
+    MobileDOM.addButton("Kills 0", () => {
+    }, void 0, {
+      id: "player-status",
+      image: "./res/textures/shooter/s.webp",
+      left: isMobile() === true ? 2 : 15,
+      bottom: 85,
+      color: "red",
+      size: innerHeight / 10
+    });
+    const timeNode = document.createTextNode("");
+    byId("player-status").appendChild(timeNode);
+    MobileDOM.addButton("Ammo 100", () => {
+    }, void 0, {
+      id: "player-ammo",
+      image: "./res/textures/shooter/s.webp",
+      left: isMobile() === true ? 23.5 : 25,
+      bottom: 85,
+      color: "#ffeb3b",
+      size: innerHeight / 10
+    });
+    MobileDOM.addButton("Armor NO", () => {
+    }, void 0, {
+      id: "player-armor",
+      image: "./res/textures/shooter/s.webp",
+      left: isMobile() === true ? 44.5 : 35,
+      bottom: 85,
+      color: "#6cff3b",
+      size: innerHeight / 10
+    });
+    app2.player = new Player({
+      name: "Samanta",
+      typeOfController: "fps",
+      onEnergyChange: (val) => app2.energy.setValue(val)
+    });
+    const cam2 = app2.getCamera();
+    let preventFire = false;
+    const remotePlayers = /* @__PURE__ */ new Map();
+    const remotePlayerPool = [];
+    const MAX_REMOTE_PLAYERS = 12;
+    const POSE_INTERVAL_MS = 70;
+    const ZOMBIE_SYNC_INTERVAL_MS = 110;
+    let poseTimer = null;
+    let zombieSyncTimer = null;
+    let remoteSerial = 0;
+    let lastRemoteUpdate = performance.now() * 1e-3;
+    const REMOTE_SOLDIER_GLB_PATH = "./res/meshes/glb/soldier.glb";
+    const REMOTE_SOLDIER_TEX_PATH = "./res/textures/shooter/metal-block.webp";
+    const SOLDIER_ANIMS = { dead: 0, walk: 1, idle: 2 };
+    const REMOTE_PLAYER_EYE_HEIGHT = 1.08;
+    const AK_PARTS_SPEC = [
+      // Metal receiver, gas tube, barrel, front sight
+      { name: "receiver", tex: "./res/textures/shooter/metal-block.webp", amb: [0.32, 0.35, 0.4, 1], scale: [0.024, 0.042, 0.14], off: [0, 0, 0] },
+      { name: "gastube", tex: "./res/textures/shooter/metal-block.webp", amb: [0.3, 0.33, 0.38, 1], scale: [0.015, 0.015, 0.105], off: [0, 0.042, 0.21] },
+      { name: "barrel", tex: "./res/textures/shooter/metal-block.webp", amb: [0.22, 0.24, 0.28, 1], scale: [0.011, 0.011, 0.19], off: [0, 0.014, 0.44] },
+      { name: "sight", tex: "./res/textures/shooter/metal-block.webp", amb: [0.25, 0.27, 0.3, 1], scale: [0.012, 0.03, 0.012], off: [0, 0.04, 0.56] },
+      // Curved AK magazine (upper + forward lower segment)
+      { name: "mag-up", tex: "./res/textures/shooter/metal-block.webp", amb: [0.24, 0.24, 0.26, 1], scale: [0.017, 0.055, 0.034], off: [0, -0.078, 0.095] },
+      { name: "mag-low", tex: "./res/textures/shooter/metal-block.webp", amb: [0.2, 0.2, 0.22, 1], scale: [0.016, 0.05, 0.032], off: [0, -0.155, 0.125] },
+      // Laminated wood stock, handguard, pistol grip
+      { name: "stock", tex: "./res/textures/shooter/metal-block-brown.webp", amb: [1.15, 0.72, 0.4, 1], scale: [0.022, 0.052, 0.115], off: [0, -0.02, -0.24] },
+      { name: "handguard", tex: "./res/textures/shooter/metal-block-brown.webp", amb: [1.2, 0.76, 0.42, 1], scale: [0.026, 0.036, 0.095], off: [0, 5e-3, 0.22] },
+      { name: "grip", tex: "./res/textures/shooter/metal-block-brown.webp", amb: [0.95, 0.58, 0.32, 1], scale: [0.018, 0.058, 0.024], off: [0, -0.072, -0.065] }
+    ];
+    let netHud = null;
+    let netButton = null;
+    let netDisconnectBtn = null;
+    let netConnecting = false;
+    let meshesRef = null;
+    let glbSoldierRef = null;
+    const getLocalPeerId = () => app2.net?.id ? String(app2.net.id) : null;
+    const isZombieAuthority = () => {
+      const localId = getLocalPeerId();
+      if (!localId || !app2.net) return true;
+      const peers = (app2.net.getPeers?.() || []).map(String);
+      if (!peers.length) return true;
+      const sorted = [localId, ...peers].sort();
+      return sorted[0] === localId;
+    };
+    const getTargetPlayers = () => {
+      const list = [];
+      if (cam2?.position && !app2.player?.isDead) {
+        list.push({
+          id: getLocalPeerId() || "local",
+          pos: { x: cam2.position[0], y: cam2.position[1], z: cam2.position[2] },
+          isDead: false,
+          isLocal: true
+        });
+      }
+      for (const [peerId, remote] of remotePlayers.entries()) {
+        if (!remote.target || remote.target.dead) continue;
+        list.push({
+          id: peerId,
+          pos: { x: remote.target.x, y: remote.target.y, z: remote.target.z },
+          isDead: false,
+          isLocal: false
+        });
+      }
+      return list;
+    };
+    let netButtonTitleEl = null;
+    let netButtonInfoEl = null;
+    const getShortPeerId = () => {
+      const id2 = getLocalPeerId();
+      if (!id2) return "";
+      return id2.length > 8 ? id2.slice(0, 8) : id2;
+    };
+    const setNetButtonLabel = (text, infoText, tooltipText) => {
+      if (netButtonTitleEl) netButtonTitleEl.textContent = text;
+      else if (netButton) netButton.textContent = text;
+      if (netButtonInfoEl && typeof infoText === "string") {
+        netButtonInfoEl.textContent = infoText;
+      }
+      if (netButton && typeof tooltipText === "string") {
+        netButton.title = tooltipText;
+      }
+    };
+    const updatePeerLabel = () => {
+      const room = app2.net?.sessionName || multiplayerDefaults.room;
+      const signalUrl = multiplayerDefaults.signalingUrl;
+      const applyStyle = (connected) => {
+        if (netButton) {
+          netButton.style.borderColor = connected ? "#22ff99" : "#00ffff";
+          netButton.style.boxShadow = connected ? "0 0 14px rgba(34, 255, 153, 0.3)" : "0 0 12px rgba(0, 255, 255, 0.2)";
         }
-      });
-      let strength = 10;
-      freekyChat.canvas.addEventListener("ray.hit.event", (e) => {
-        console.log("ray.hit.event detected");
-        let b = app.matrixPhysics.getBodyByName(e.detail.hitObject.name);
-        app.matrixPhysics.applyImpulse(b, new PVector(
-          e.detail.rayDirection[0] * strength,
-          e.detail.rayDirection[1] * strength,
-          e.detail.rayDirection[2] * strength
-        ));
-        applyWindToCloth();
-      });
-      function applyWindToCloth(startIndex = 1, count = 121, nx = 10) {
-        for (let i = 0; i < count; i++) {
-          const row2 = Math.floor(i / (nx + 1));
-          if (row2 === 0) continue;
-          app.matrixPhysics.applyImpulse(startIndex + i, {
-            x: Math.sin(performance.now() * 1e-3) * 0.01,
-            y: 0.01,
-            z: 0.01
-          });
+        if (netButtonTitleEl) {
+          netButtonTitleEl.style.color = connected ? "#4dffb5" : "#00ffff";
+        }
+        if (netDisconnectBtn) {
+          netDisconnectBtn.style.display = connected ? "flex" : "none";
+        }
+      };
+      if (!app2.net) {
+        applyStyle(false);
+        setNetButtonLabel(
+          netConnecting ? "NET: CONNECTING..." : "NET: CONNECT",
+          isMobile() ? `Room: ${room}` : netConnecting ? `Room: ${room} \xB7 Joining...` : `Room: ${room} \xB7 Click to join co-op`,
+          `Multiplayer WebRTC Co-op
+Room: ${room}
+Signal: ${signalUrl}
+Click to connect directly to the room.
+Share ?room=${room} to play together.`
+        );
+        return;
+      }
+      const localId = getLocalPeerId();
+      const shortId = getShortPeerId();
+      const peerCount = app2.net.getPeers?.().length || 0;
+      const role = isZombieAuthority() ? "HOST" : "PEER";
+      if (!localId) {
+        applyStyle(false);
+        setNetButtonLabel(
+          netConnecting ? "NET: CONNECTING..." : "NET: CONNECT",
+          isMobile() ? `Room: ${room}` : netConnecting ? `Room: ${room} \xB7 Joining...` : `Room: ${room} \xB7 Click to join co-op`,
+          `Multiplayer WebRTC Co-op
+Room: ${room}
+Signal: ${signalUrl}
+Click to connect directly to the room.
+Share ?room=${room} to play together.`
+        );
+        return;
+      }
+      applyStyle(true);
+      const label = peerCount > 0 ? `\u25CF CONNECTED \xB7 ${peerCount + 1}P (${role})` : "\u25CF CONNECTED \xB7 HOST";
+      const info = isMobile() ? `${room} \xB7 ${peerCount + 1}P` : `${room} \xB7 ${role} \xB7 ID: ${shortId}`;
+      const tooltip = `Connected to WebRTC Co-op
+Room: ${room}
+Role: ${role}
+Players: ${peerCount + 1}
+Peer ID: ${localId}
+Signal: ${signalUrl}`;
+      setNetButtonLabel(label, info, tooltip);
+    };
+    const setRemoteSoldierAnim = (remote, animIndex, speed = 1e3) => {
+      const soldier = remote?.soldier;
+      if (!soldier) return;
+      if (typeof soldier.playAnimationByIndex !== "function" || !soldier.glb?.glbJsonData?.animations?.length) {
+        if ((remote._animRetry || 0) < 10) {
+          remote._animRetry = (remote._animRetry || 0) + 1;
+          setTimeout(() => setRemoteSoldierAnim(remote, remote.currentAnim ?? animIndex, speed), 250);
+        }
+        return;
+      }
+      if (remote.currentAnim === animIndex && remote._animStarted) return;
+      soldier.animationSpeed = speed;
+      soldier.playAnimationByIndex(animIndex);
+      remote.currentAnim = animIndex;
+      remote._animStarted = true;
+    };
+    const updateRemoteTransform = (remote, x2, y2, z, yawDeg, showFlash, hideGun = false) => {
+      const yawRad = yawDeg * Math.PI / 180;
+      const rightX = Math.cos(yawRad);
+      const rightZ = -Math.sin(yawRad);
+      const fwdX = -Math.sin(yawRad);
+      const fwdZ = -Math.cos(yawRad);
+      remote.soldier.position.setPosition(x2, y2 - REMOTE_PLAYER_EYE_HEIGHT, z);
+      remote.soldier.rotation.y = (yawDeg + 180) % 360;
+      if (hideGun) {
+        for (const part of remote.gunParts) {
+          part.mesh.position.setPosition(0, -1e4, 0);
+        }
+        if (remote.muzzle) remote.muzzle.position.setPosition(0, -1e4, 0);
+        return;
+      }
+      const gunBaseX = x2 + rightX * 0.24 + fwdX * 0.36;
+      const gunBaseY = y2 - 0.02;
+      const gunBaseZ = z + rightZ * 0.24 + fwdZ * 0.36;
+      for (const part of remote.gunParts) {
+        const [lx, ly, lz] = part.off;
+        part.mesh.position.setPosition(
+          gunBaseX + rightX * lx + fwdX * lz,
+          gunBaseY + ly,
+          gunBaseZ + rightZ * lx + fwdZ * lz
+        );
+        part.mesh.rotation.y = yawDeg;
+      }
+      if (remote.muzzle) {
+        if (showFlash) {
+          remote.muzzle.position.setPosition(
+            gunBaseX + fwdX * 0.65,
+            gunBaseY + 0.014,
+            gunBaseZ + fwdZ * 0.65
+          );
+          remote.muzzle.rotation.y = yawDeg;
+        } else {
+          remote.muzzle.position.setPosition(0, -1e4, 0);
         }
       }
-    });
-    async function onGround(m) {
-      MYCUBE = freekyChat.addMeshObj({
-        material: { type: "mirror" },
-        position: { x: 0, y: 4, z: -10 },
+    };
+    const hideRemoteAvatar = (remote) => {
+      remote.soldier.position.setPosition(0, -1e4, 0);
+      for (const part of remote.gunParts) {
+        part.mesh.position.setPosition(0, -1e4, 0);
+      }
+      if (remote.muzzle) remote.muzzle.position.setPosition(0, -1e4, 0);
+    };
+    const makeRemoteAvatar = () => {
+      const idx = ++remoteSerial;
+      const soldier = app2.addGlbObjInctance({
+        material: { type: "standard", useTextureFromGlb: true, shared: false },
+        shadowsCast: false,
+        scale: [0.9, 0.9, 0.9],
+        position: { x: 0, y: -1e4, z: 0 },
         rotation: { x: 0, y: 0, z: 0 },
-        rotationSpeed: { x: 0, y: 0, z: 0 },
-        scale: [3, 5, 3],
-        texturesPaths: ["./res/textures/floor1.webp", "./res/textures/env-maps/sky1_lod_mid.webp"],
-        name: "cube",
-        mesh: m.cube,
-        envMapParams: {
-          baseColorMix: 0.1,
-          // CLEAR SKY
-          mirrorTint: [0.9, 0.95, 1],
-          // Slight cool tint
-          reflectivity: 0.75,
-          // 25% reflection blend
-          illuminateColor: [0.3, 0.7, 1],
-          // Soft cyan
-          illuminateStrength: 1.5,
-          // Gentle rim
-          illuminatePulse: 0.1,
-          // No pulse (static)
-          fresnelPower: 5,
-          // Medium-sharp edge
-          envLodBias: 1.5,
-          usePlanarReflection: false
-          // Must be false - WIP
+        //   texturesPaths: [REMOTE_SOLDIER_TEX_PATH],
+        name: `h3d-remote-soldier-${idx}`,
+        raycast: { enabled: false },
+        pointerEffect: { enabled: false }
+      }, null, glbSoldierRef);
+      soldier.setAmbient?.(0.28, 0.38, 0.28);
+      const gunParts = AK_PARTS_SPEC.map((spec2) => {
+        const mesh = app2.addMeshObj({
+          shadowsCast: false,
+          material: { type: "standard", shared: false },
+          position: { x: 0, y: -1e4, z: 0 },
+          scale: spec2.scale,
+          texturesPaths: [spec2.tex],
+          name: `h3d-remote-ak-${spec2.name}-${idx}`,
+          mesh: meshesRef.cube,
+          physics: { enabled: false, mass: 0, geometry: "Cube" }
+        });
+        mesh.setAmbient(spec2.amb[0], spec2.amb[1], spec2.amb[2], spec2.amb[3]);
+        return { mesh, off: spec2.off };
+      });
+      const muzzle = app2.addMeshObj({
+        shadowsCast: false,
+        material: { type: "standard", shared: false },
+        position: { x: 0, y: -1e4, z: 0 },
+        scale: [0.055, 0.055, 0.11],
+        texturesPaths: ["./res/textures/blankgray2.webp"],
+        name: `h3d-remote-muzzle-${idx}`,
+        mesh: meshesRef.cube,
+        physics: { enabled: false, mass: 0, geometry: "Cube" }
+      });
+      muzzle.setAmbient(4.2, 2.7, 0.6, 1);
+      const remote = {
+        id: `h3d-remote-${idx}`,
+        soldier,
+        gunParts,
+        muzzle,
+        pos: { x: 0, y: -1e4, z: 0, yaw: 0 },
+        muzzleUntil: 0,
+        moveHoldUntil: 0,
+        currentAnim: SOLDIER_ANIMS.idle,
+        _animStarted: false,
+        _animRetry: 0,
+        target: null,
+        initialized: false
+      };
+      setRemoteSoldierAnim(remote, SOLDIER_ANIMS.idle, 1e3);
+      return remote;
+    };
+    const acquireRemotePlayer = (peerId) => {
+      if (!meshesRef || !glbSoldierRef) return null;
+      let remote = remotePlayers.get(peerId);
+      if (remote) return remote;
+      if (remotePlayerPool.length) remote = remotePlayerPool.pop();
+      else if (remotePlayers.size + remotePlayerPool.length < MAX_REMOTE_PLAYERS) remote = makeRemoteAvatar();
+      else return null;
+      remote.target = null;
+      remote.initialized = false;
+      remote.muzzleUntil = 0;
+      remote.moveHoldUntil = 0;
+      remotePlayers.set(peerId, remote);
+      return remote;
+    };
+    const parkRemotePlayer = (peerId) => {
+      const remote = remotePlayers.get(peerId);
+      if (!remote) return;
+      hideRemoteAvatar(remote);
+      remote.target = null;
+      remote.initialized = false;
+      remote.muzzleUntil = 0;
+      remote.moveHoldUntil = 0;
+      remotePlayers.delete(peerId);
+      remotePlayerPool.push(remote);
+    };
+    const publishLocalPose = () => {
+      const net = app2.net;
+      if (!net?.id || !net.send || !cam2?.position) return;
+      net.send({
+        type: "h3d-pose",
+        v: 1,
+        room: net.sessionName,
+        x: Math.round(cam2.position[0] * 100) / 100,
+        y: Math.round(cam2.position[1] * 100) / 100,
+        z: Math.round(cam2.position[2] * 100) / 100,
+        yaw: Math.round((cam2.yaw || 0) * 180 / Math.PI * 10) / 10,
+        dead: app2.player?.isDead ? 1 : 0
+      });
+    };
+    const publishZombieSnapshot = () => {
+      const net = app2.net;
+      if (!net?.id || !net.send || !isZombieAuthority() || !app2.zombies?.length) return;
+      if (!(net.getPeers?.().length > 0)) return;
+      const list = [];
+      for (const z of app2.zombies) {
+        const st = z.getNetState();
+        if (st) list.push(st);
+      }
+      if (!list.length) return;
+      net.send({
+        type: "h3d-zombies",
+        v: 1,
+        room: net.sessionName,
+        list
+      });
+    };
+    const startNetTimers = () => {
+      if (poseTimer) clearInterval(poseTimer);
+      if (zombieSyncTimer) clearInterval(zombieSyncTimer);
+      poseTimer = setInterval(publishLocalPose, POSE_INTERVAL_MS);
+      zombieSyncTimer = setInterval(publishZombieSnapshot, ZOMBIE_SYNC_INTERVAL_MS);
+      publishLocalPose();
+      publishZombieSnapshot();
+    };
+    const stopNetTimers = () => {
+      if (poseTimer) clearInterval(poseTimer);
+      if (zombieSyncTimer) clearInterval(zombieSyncTimer);
+      poseTimer = null;
+      zombieSyncTimer = null;
+    };
+    const findZombieById = (id2) => app2.zombies?.find((z) => z.name === id2) || null;
+    const handleNetMessage = (event) => {
+      const msg = event.detail?.data;
+      const peerId = String(event.detail?.peerId || "");
+      const net = app2.net;
+      if (!net || !peerId || peerId === getLocalPeerId() || !msg || msg.room !== net.sessionName) return;
+      if (msg.type === "h3d-pose" && msg.v === 1) {
+        if (![msg.x, msg.y, msg.z, msg.yaw].every(Number.isFinite)) return;
+        const remote = acquireRemotePlayer(peerId);
+        if (!remote) return;
+        const prevTarget = remote.target;
+        remote.target = msg;
+        if (!msg.dead && prevTarget) {
+          const moved = Math.hypot(msg.x - prevTarget.x, msg.z - prevTarget.z);
+          if (moved > 0.015) remote.moveHoldUntil = performance.now() + 240;
+        }
+        if (!remote.initialized) {
+          remote.pos.x = msg.x;
+          remote.pos.y = msg.y;
+          remote.pos.z = msg.z;
+          remote.pos.yaw = msg.yaw;
+          updateRemoteTransform(remote, msg.x, msg.y, msg.z, msg.yaw, false, Boolean(msg.dead));
+          remote.initialized = true;
+        }
+        return;
+      }
+      if (msg.type === "h3d-zombies" && msg.v === 1 && Array.isArray(msg.list)) {
+        if (isZombieAuthority()) return;
+        for (const st of msg.list) {
+          const z = findZombieById(st.id);
+          if (z) z.applyNetState(st);
+        }
+        return;
+      }
+      if (msg.type === "h3d-zombie-hit" && msg.v === 1) {
+        if (!isZombieAuthority()) return;
+        const z = findZombieById(msg.id);
+        const dmg = Number(msg.damage);
+        if (z && Number.isFinite(dmg) && dmg > 0 && dmg <= 50) {
+          z.takeDamage(dmg, { fromRemote: false, killerId: peerId });
+        }
+        return;
+      }
+      if (msg.type === "h3d-zombie-event" && msg.v === 1) {
+        const z = findZombieById(msg.id);
+        if (!z) return;
+        if (msg.kind === "die" && !z.isDead) {
+          z.die({ broadcast: false, killerId: msg.killerId || null });
+          app2.matrixSounds.play("zombiedead");
+        } else if (msg.kind === "respawn" && [msg.x, msg.y, msg.z].every(Number.isFinite)) {
+          z.respawnAt(msg.x, msg.y, msg.z);
+        }
+        return;
+      }
+      if (msg.type === "h3d-zombie-attack" && msg.v === 1) {
+        if (msg.targetId === getLocalPeerId() && !app2.player?.isDead) {
+          const dmg = Number(msg.damage);
+          if (Number.isFinite(dmg) && dmg > 0 && dmg <= 100) {
+            app2.matrixSounds.play("zombie2");
+            app2.player.takeDamage(dmg);
+            app2.energy.setValue(app2.player.energy);
+          }
+        }
+        return;
+      }
+      if (msg.type === "h3d-shot" && msg.v === 1) {
+        app2.matrixSounds.play("shot");
+        const shooter = remotePlayers.get(peerId);
+        if (shooter) shooter.muzzleUntil = performance.now() + 90;
+      }
+    };
+    const handleNetReady = (event) => {
+      if (event.detail?.room && app2.net && event.detail.room !== app2.net.sessionName) return;
+      netConnecting = false;
+      startNetTimers();
+      updatePeerLabel();
+    };
+    const handlePeerReady = () => {
+      updatePeerLabel();
+      publishLocalPose();
+      publishZombieSnapshot();
+    };
+    const handlePeerLeft = (event) => {
+      parkRemotePlayer(String(event.detail?.connectionId || ""));
+      updatePeerLabel();
+    };
+    const handleNetLeft = () => {
+      netConnecting = false;
+      stopNetTimers();
+      remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
+      updatePeerLabel();
+    };
+    const handleNetDisconnected = () => {
+      netConnecting = false;
+      stopNetTimers();
+      remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
+      updatePeerLabel();
+    };
+    addEventListener("webrtc-message", handleNetMessage);
+    addEventListener("net-ready", handleNetReady);
+    addEventListener("webrtc-peer-ready", handlePeerReady);
+    addEventListener("connectionDestroyed", handlePeerLeft);
+    addEventListener("net-left", handleNetLeft);
+    addEventListener("net-disconnected", handleNetDisconnected);
+    const remotePlayerUpdater = {
+      update: (now) => {
+        const tNow = Number.isFinite(now) && now > 0 ? now : performance.now() * 1e-3;
+        const delta = Math.max(1e-3, Math.min(0.1, tNow - lastRemoteUpdate));
+        lastRemoteUpdate = tNow;
+        const blend = Math.min(1, delta * 16);
+        const nowMs = performance.now();
+        for (const remote of remotePlayers.values()) {
+          if (!remote.target) continue;
+          const t2 = remote.target;
+          if (t2.dead) {
+            setRemoteSoldierAnim(remote, SOLDIER_ANIMS.dead, 1e3);
+            updateRemoteTransform(remote, remote.pos.x, remote.pos.y, remote.pos.z, remote.pos.yaw, false, true);
+            continue;
+          }
+          const jumpDist = Math.hypot(t2.x - remote.pos.x, t2.y - remote.pos.y, t2.z - remote.pos.z);
+          if (jumpDist > 6) {
+            remote.pos.x = t2.x;
+            remote.pos.y = t2.y;
+            remote.pos.z = t2.z;
+            remote.pos.yaw = t2.yaw;
+          } else {
+            remote.pos.x += (t2.x - remote.pos.x) * blend;
+            remote.pos.y += (t2.y - remote.pos.y) * blend;
+            remote.pos.z += (t2.z - remote.pos.z) * blend;
+            remote.pos.yaw += angleDeltaDeg(remote.pos.yaw || 0, t2.yaw) * blend;
+          }
+          const desiredAnim = nowMs < remote.moveHoldUntil ? SOLDIER_ANIMS.walk : SOLDIER_ANIMS.idle;
+          setRemoteSoldierAnim(remote, desiredAnim, 1e3);
+          const showFlash = remote.muzzleUntil > nowMs;
+          updateRemoteTransform(remote, remote.pos.x, remote.pos.y, remote.pos.z, remote.pos.yaw, showFlash, false);
+        }
+      }
+    };
+    app2.autoUpdate.push(remotePlayerUpdater);
+    netHud = document.createElement("div");
+    Object.assign(netHud.style, {
+      position: "fixed",
+      left: isMobile() ? "10px" : "16px",
+      top: isMobile() ? "10px" : "12px",
+      zIndex: "10000",
+      display: "flex",
+      alignItems: "stretch",
+      gap: "6px"
+    });
+    netButton = document.createElement("button");
+    netButton.type = "button";
+    Object.assign(netButton.style, {
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "flex-start",
+      gap: "2px",
+      padding: isMobile() ? "6px 10px" : "7px 12px",
+      color: "#00ffff",
+      background: "rgba(10, 14, 20, 0.92)",
+      border: "2px solid #00ffff",
+      borderRadius: "10px",
+      boxShadow: "0 0 12px rgba(0, 255, 255, 0.2)",
+      cursor: "pointer",
+      textAlign: "left",
+      maxWidth: isMobile() ? "155px" : "240px",
+      fontFamily: "'Orbitron', system-ui, sans-serif",
+      letterSpacing: "0.6px"
+    });
+    netButtonTitleEl = document.createElement("span");
+    Object.assign(netButtonTitleEl.style, {
+      fontSize: isMobile() ? "10px" : "11px",
+      fontWeight: "700",
+      lineHeight: "1.15",
+      color: "#00ffff",
+      whiteSpace: "nowrap"
+    });
+    netButtonInfoEl = document.createElement("span");
+    Object.assign(netButtonInfoEl.style, {
+      fontSize: isMobile() ? "8px" : "9px",
+      fontWeight: "500",
+      lineHeight: "1.2",
+      color: "#aefefe",
+      opacity: "0.92",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      maxWidth: "100%",
+      fontFamily: "system-ui, sans-serif",
+      letterSpacing: "0.2px"
+    });
+    netButton.appendChild(netButtonTitleEl);
+    netButton.appendChild(netButtonInfoEl);
+    netDisconnectBtn = document.createElement("button");
+    netDisconnectBtn.type = "button";
+    netDisconnectBtn.textContent = isMobile() ? "D" : "DISCONNECT";
+    netDisconnectBtn.title = "Disconnect from WebRTC multiplayer session";
+    Object.assign(netDisconnectBtn.style, {
+      display: "none",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: isMobile() ? "0 10px" : "0 11px",
+      color: "#ff6b6b",
+      background: "rgba(28, 10, 14, 0.92)",
+      border: "2px solid #ff5555",
+      borderRadius: "10px",
+      boxShadow: "0 0 10px rgba(255, 85, 85, 0.2)",
+      cursor: "pointer",
+      fontFamily: "'Orbitron', system-ui, sans-serif",
+      fontSize: isMobile() ? "10px" : "10px",
+      fontWeight: "700",
+      letterSpacing: "0.6px"
+    });
+    netDisconnectBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      app2.net?.leaveSession?.();
+      updatePeerLabel();
+    });
+    netHud.appendChild(netButton);
+    netHud.appendChild(netDisconnectBtn);
+    updatePeerLabel();
+    const hideBroadcastPanel = () => {
+      const panel = document.getElementById("matrix-net");
+      if (panel) panel.style.setProperty("display", "none", "important");
+    };
+    hideBroadcastPanel();
+    const watchJoinResult = (startedAt) => {
+      if (!netConnecting) return;
+      if (getLocalPeerId()) {
+        netConnecting = false;
+        updatePeerLabel();
+        return;
+      }
+      const joinBtn = document.getElementById("join-btn");
+      if (joinBtn && !joinBtn.disabled && joinBtn.textContent === "Join!" || Date.now() - startedAt > 11e3) {
+        netConnecting = false;
+        updatePeerLabel();
+        return;
+      }
+      setTimeout(() => watchJoinResult(startedAt), 250);
+    };
+    const triggerDirectJoin = (attempt = 0) => {
+      hideBroadcastPanel();
+      if (getLocalPeerId()) {
+        netConnecting = false;
+        updatePeerLabel();
+        return;
+      }
+      const joinBtn = document.getElementById("join-btn");
+      if (joinBtn) {
+        joinBtn.click();
+        setTimeout(() => watchJoinResult(Date.now()), 300);
+        return;
+      }
+      if (attempt < 40) {
+        setTimeout(() => triggerDirectJoin(attempt + 1), 50);
+        return;
+      }
+      if (app2.net?.joinSession) {
+        app2.net.joinSession().catch(() => {
+          netConnecting = false;
+          updatePeerLabel();
+        });
+      } else {
+        netConnecting = false;
+        updatePeerLabel();
+      }
+    };
+    netButton.addEventListener("click", () => {
+      hideBroadcastPanel();
+      if (getLocalPeerId() || netConnecting) return;
+      netConnecting = true;
+      updatePeerLabel();
+      if (!app2.net) {
+        app2.net = activateNet2({
+          backend: "webrtc",
+          sessionName: multiplayerDefaults.room,
+          signalingUrl: multiplayerDefaults.signalingUrl,
+          media: false
+        });
+      }
+      triggerDirectJoin(0);
+    });
+    document.body.appendChild(netHud);
+    app2.multiplayer = {
+      options: { ...multiplayerDefaults },
+      isAuthority: isZombieAuthority,
+      getPeers: () => app2.net?.getPeers?.() || [],
+      leave: () => app2.net?.leaveSession?.(),
+      dispose: () => {
+        stopNetTimers();
+        removeEventListener("webrtc-message", handleNetMessage);
+        removeEventListener("net-ready", handleNetReady);
+        removeEventListener("webrtc-peer-ready", handlePeerReady);
+        removeEventListener("connectionDestroyed", handlePeerLeft);
+        removeEventListener("net-left", handleNetLeft);
+        removeEventListener("net-disconnected", handleNetDisconnected);
+        remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
+        const idx = app2.autoUpdate.indexOf(remotePlayerUpdater);
+        if (idx !== -1) app2.autoUpdate.splice(idx, 1);
+        app2.net?.leaveSession?.();
+        netHud?.remove();
+      }
+    };
+    const damageZombie = (zombie, amount) => {
+      if (!zombie) return;
+      zombie.takeDamage(amount);
+    };
+    downloadMeshes({
+      cube: "./res/meshes/blender/cube.obj",
+      ball: "./res/meshes/blender/sphepe-mob.obj",
+      armor: "./res/meshes/obj/armor.obj",
+      energyItem: "./res/meshes/obj/energy-cube.obj",
+      hang2: "./res/meshes/obj/modelpack19/hang2/hang2.obj",
+      ammo: "./res/meshes/obj/ammo.obj"
+    }, async (m) => {
+      meshesRef = m;
+      if (isMobile() === true) {
+        MobileDOM.addButton("FIRE", () => {
+          fire();
+        }, void 0, {
+          width: "30px",
+          height: "30px",
+          image: "./res/textures/shooter/s.webp",
+          color: "red",
+          left: 60,
+          bottom: 20,
+          size: innerHeight / 10
+        }, () => {
+          if (preventFire === false) {
+            preventFire = true;
+            fire();
+            setTimeout(() => {
+              preventFire = false;
+            }, 350);
+          }
+        });
+        MobileDOM.addButton("JUMP", () => {
+          if (app2.collisionSystem?._onGround) {
+            app2.collisionSystem._gravityAcc = cam2.jumpForce ?? 0.13;
+            app2.collisionSystem._onGround = false;
+            cam2._dirty = true;
+            cam2._dirtyAngle = true;
+          }
+        }, void 0, {
+          width: "30px",
+          height: "30px",
+          image: "./res/textures/shooter/s.webp",
+          color: "red",
+          left: 80,
+          bottom: 20,
+          size: innerHeight / 10
+        });
+        MobileDOM.addButton("FIRE", () => {
+          fire();
+        }, void 0, {
+          width: "30px",
+          height: "30px",
+          image: "./res/textures/shooter/s.webp",
+          color: "red",
+          left: 10,
+          bottom: 20,
+          size: innerHeight / 10
+        }, () => {
+          if (preventFire === false) {
+            preventFire = true;
+            fire();
+            setTimeout(() => {
+              preventFire = false;
+            }, 210);
+          }
+        });
+      }
+      const mc = new MapCreator(app2, m, app2.collisionSystem, {
+        wallTexture: "./res/textures/shooter/metal-block.webp",
+        floorTexture: "./res/textures/shooter/metal-block-brown.webp",
+        ceilTexture: "./res/textures/blankgray2.webp",
+        shadowsCast: true,
+        pillarDecoration: true,
+        pillarsFlame: false
+      }, mapParams);
+      mc.createRoom({
+        origin: { x: 0, y: 0, z: 20.6 },
+        width: 10,
+        depth: 10,
+        height: 4,
+        doors: ["+x", "-z"],
+        doorWidth: 3.4,
+        roof: true,
+        uvShema: [8, 8],
+        tag: "start_room"
+      });
+      mc.createTunnel({
+        from: { x: 4.6, y: 0, z: 20.6 },
+        to: { x: 28.4, y: 0, z: 20.6 },
+        width: 3.8,
+        height: 3.2,
+        roof: true,
+        tag: "south_east_tunnel"
+      });
+      mc.createRoom({
+        origin: { x: 33, y: 0, z: 20.6 },
+        width: 10,
+        depth: 10,
+        height: 3.8,
+        doors: ["-x", "-z"],
+        doorWidth: 3.4,
+        roof: true,
+        uvShema: [8, 8],
+        tag: "south_watch_room"
+      });
+      mc.createTunnel({
+        from: { x: 33, y: 0, z: 8.6 },
+        to: { x: 33, y: 0, z: 16 },
+        width: 4,
+        height: 3.2,
+        roof: false,
+        tag: "east_south_link"
+      });
+      mc.createFightArena({
+        origin: { x: 0, y: 0, z: 0 },
+        width: 32,
+        depth: 32,
+        wallHeight: 3,
+        pillars: 16,
+        pillarH: 4.5,
+        covers: 6,
+        roof: false,
+        doors: ["-x", "+x", "+z", "-z"],
+        uvShema: [10, 10],
+        tag: "main_arena"
+      });
+      mc.createStairs({
+        origin: { x: -6, y: 0, z: 2 },
+        axis: "z",
+        steps: 8,
+        stepW: 4.8,
+        stepH: 0.35,
+        stepD: 0.9,
+        walls: true,
+        uvShema: [4, 6],
+        tag: "stairs_up"
+      });
+      mc.createTunnel({
+        from: { x: 15.6, y: 0, z: 0 },
+        to: { x: 26.4, y: 0, z: 0 },
+        width: 4,
+        height: 3.2,
+        roof: true,
+        tag: "east_tunnel"
+      });
+      mc.createFightArena({
+        origin: { x: 33, y: 0, z: 0 },
+        width: 14,
+        depth: 18,
+        wallHeight: 3.4,
+        pillars: 4,
+        pillarH: 3.4,
+        covers: 4,
+        roof: true,
+        doors: ["-x", "-z", "+z"],
+        uvShema: [6, 8],
+        tag: "east_bunker"
+      });
+      mc.createTunnel({
+        from: { x: 33, y: 0, z: -8.6 },
+        to: { x: 33, y: 0, z: -31.4 },
+        width: 4,
+        height: 3.2,
+        roof: false,
+        tag: "east_flank_tunnel"
+      });
+      mc.createRoom({
+        origin: { x: 33, y: 0, z: -34 },
+        width: 6,
+        depth: 6,
+        height: 3.4,
+        doors: ["-x", "+z"],
+        doorWidth: 3.5,
+        roof: true,
+        uvShema: [5, 5],
+        tag: "ne_corner"
+      });
+      mc.createTunnel({
+        from: { x: 12.6, y: 0, z: -34 },
+        to: { x: 30.4, y: 0, z: -34 },
+        width: 4,
+        height: 3.2,
+        roof: true,
+        tag: "east_crypt_link"
+      });
+      mc.createTunnel({
+        from: { x: 0, y: 0, z: -15.6 },
+        to: { x: 0, y: 0, z: -24.4 },
+        width: 4.2,
+        height: 3.2,
+        roof: false,
+        tag: "north_link_tunnel"
+      });
+      mc.createFightArena({
+        origin: { x: 0, y: 0, z: -34 },
+        width: 26,
+        depth: 20,
+        wallHeight: 3.5,
+        pillars: 9,
+        pillarH: 4.5,
+        covers: 5,
+        roof: false,
+        doors: ["+z", "+x"],
+        uvShema: [8, 8],
+        tag: "north_crypt"
+      });
+      mc.createStairs({
+        origin: { x: -9, y: 0, z: -38 },
+        axis: "x",
+        steps: 7,
+        stepW: 4.6,
+        stepH: 0.35,
+        stepD: 0.9,
+        walls: true,
+        uvShema: [4, 5],
+        tag: "crypt_stairs"
+      });
+      mc.createTunnel({
+        from: { x: -34.2, y: 0, z: 0 },
+        to: { x: -15.6, y: 0, z: 0 },
+        width: 4,
+        height: 3.2,
+        roof: true,
+        tag: "entry_tunnel"
+      });
+      mc.createMultiLevelMaze({
+        origin: { x: -65.3, y: -3.3, z: -22 },
+        levels: 2,
+        mazeSize: 13,
+        spacing: 2,
+        wallHeight: 3,
+        levelGap: 1,
+        stairSteps: 8,
+        roofLevels: true
+      });
+      app2.gameMap = mc;
+      const [glbCap, glbCrawl, glbMutant, glbSoldier] = await Promise.all([
+        fetch("./res/meshes/glb/zombie-cap.glb").then((res) => res.arrayBuffer().then((buf) => uploadGLBModel(buf, app2.device))),
+        fetch("./res/meshes/glb/zombi-crawl1.glb").then((res) => res.arrayBuffer().then((buf) => uploadGLBModel(buf, app2.device))),
+        fetch("./res/meshes/glb/monster.glb").then((res) => res.arrayBuffer().then((buf) => uploadGLBModel(buf, app2.device))),
+        fetch(REMOTE_SOLDIER_GLB_PATH).then((res) => res.arrayBuffer().then((buf) => uploadGLBModel(buf, app2.device)))
+      ]);
+      glbSoldierRef = glbSoldier;
+      const makeZombieOpts = (name2, modelKey, archetype, position, data) => ({
+        core: app2,
+        name: name2,
+        modelKey,
+        archetypes: [archetype],
+        position,
+        data,
+        isAuthority: isZombieAuthority,
+        getTargetPlayers,
+        onDamageRequest: (zombie, amount) => {
+          if (app2.net?.send) {
+            app2.net.send({
+              type: "h3d-zombie-hit",
+              v: 1,
+              room: app2.net.sessionName,
+              id: zombie.name,
+              damage: amount,
+              attackerId: getLocalPeerId()
+            });
+          }
         },
-        raycast: { enabled: true, radius: 1 },
-        physics: {
-          enabled: false,
-          mass: 0,
-          geometry: "Cube"
+        onAttackTarget: (targetId, damage, zombieId) => {
+          if (app2.net?.send) {
+            app2.net.send({
+              type: "h3d-zombie-attack",
+              v: 1,
+              room: app2.net.sessionName,
+              targetId,
+              damage,
+              zombieId
+            });
+          }
+        },
+        onStateEvent: (kind, zombie, extra) => {
+          if (app2.net?.send && (kind === "die" || kind === "respawn")) {
+            app2.net.send({
+              type: "h3d-zombie-event",
+              v: 1,
+              room: app2.net.sessionName,
+              kind,
+              id: zombie.name,
+              ...extra
+            });
+          }
         }
       });
-      setTimeout(() => {
-        MYCUBE.position.netObject = MYCUBE.name;
-        MYCUBE.rotation.emitY = MYCUBE.name;
-        PLANE.vertexAnim.enableCloth(1);
-        app.activateHZB();
-      }, 500);
-      let cam2 = app.getCamera();
-      cam2.setYaw(-0.03);
-      cam2.setPitch(-0.49);
-      cam2.setZ(0);
-      cam2.setY(3.76);
-      cam2._dirtyAngle = true;
-      freekyChat.addMeshObj({
-        material: { type: "standard" },
-        position: { x: 0, y: 15, z: -20 },
-        rotation: { x: 0, y: 0, z: 0 },
-        rotationSpeed: { x: 0, y: 111, z: 0 },
-        scale: [5, 5, 5],
-        texturesPaths: ["./res/meshes/obj/modelpack19/hand-logo.webp"],
-        name: "ball1",
-        mesh: m.ball,
-        physics: {
-          enabled: true,
-          geometry: "Sphere",
-          group: 2,
-          mask: -1
+      app2.zombies = [
+        // Main Arena — walkers + crawlers (both GLB models use verified 'crawl' clip!)
+        new Zombi(makeZombieOpts("zombi-cap0", "zombie-cap", "zombie", { x: 0, y: 0.2, z: -8 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap1", "zombie-cap", "zombie", { x: -6.5, y: 0.2, z: -10 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap-crawl0", "zombie-cap", "zombie-crawl", { x: 6, y: 0.1, z: -5.5 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-crawl0", "zombi-crawl1", "zombie-crawl", { x: 4.5, y: 0.1, z: -11 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-crawl1", "zombi-crawl1", "zombie-crawl", { x: -2, y: 0.1, z: -12 }, glbCrawl)),
+        // East Bunker & Corridor
+        new Zombi(makeZombieOpts("zombi-cap-east0", "zombie-cap", "zombie", { x: 31, y: 0.2, z: 2 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-crawl-east0", "zombi-crawl1", "zombie-crawl", { x: 28, y: 0.1, z: -4 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-crawl-east1", "zombi-crawl1", "zombie-crawl", { x: 35, y: 0.1, z: 5 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-cap-east-crawl", "zombie-cap", "zombie-crawl", { x: 33, y: 0.1, z: -20 }, glbCap)),
+        // North Crypt Arena — Mutant boss + walkers + crawlers
+        new Zombi(makeZombieOpts("mutant-crypt0", "mutant", "mutant", { x: 0, y: 0.2, z: -36 }, glbMutant)),
+        new Zombi(makeZombieOpts("zombi-cap-crypt0", "zombie-cap", "zombie", { x: 6, y: 0.2, z: -32 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-crawl-crypt0", "zombi-crawl1", "zombie-crawl", { x: -5, y: 0.1, z: -31 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-crawl-crypt1", "zombi-crawl1", "zombie-crawl", { x: 4, y: 0.1, z: -39 }, glbCrawl)),
+        // South-East Watchtower
+        new Zombi(makeZombieOpts("zombi-crawl-watch0", "zombi-crawl1", "zombie-crawl", { x: 33, y: 0.1, z: 20.6 }, glbCrawl)),
+        // West Entry Tunnel & Multi-Level Maze
+        new Zombi(makeZombieOpts("zombi-cap-tunnel0", "zombie-cap", "zombie", { x: -25, y: 0.2, z: 0 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-c-maze0", "zombi-crawl1", "zombie-crawl", { x: -44.79, y: 1.1, z: -0.29 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-c-maze1", "zombi-crawl1", "zombie-crawl", { x: -44.14, y: 1.1, z: -21.38 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-c-maze2", "zombi-crawl1", "zombie-crawl", { x: -57.5, y: -2.5, z: -12 }, glbCrawl))
+      ];
+      const light = app2.lightContainer[0];
+      light.setPosition(0, 75, -10);
+      light.setIntensity(24);
+      app2.cameras.firstPersonCamera.movementSpeed = 0.066;
+      app2.cameras.firstPersonCamera.jumpForce = 0.13;
+      app2.cameras.firstPersonCamera.setPosition(0, 3, 20.6);
+      app2.collisionSystem.registerCamera(app2.cameras.firstPersonCamera.position, 1.08);
+      app2.projectileSystem = new ProjectileSystem(app2, m.ball, app2.collisionSystem, {
+        projectileSpeed: 0.45,
+        projectileScale: 0.07,
+        onHitscanHit: (hitPoint, normal, reflect, entry) => {
+          const z = app2.zombies.find((item) => item.name === entry.id);
+          if (z && entry.group) {
+            if (entry.group === "enemy") damageZombie(z, 6);
+            if (entry.group === "zombi_head") damageZombie(z, 12);
+          }
         },
-        raycast: { enabled: true, radius: 1 }
+        onProjectileHit: () => {
+        }
       });
-      freekyChat.addMeshObj({
-        position: { x: 0, y: -0.5, z: -10 },
-        rotation: { x: 0, y: 0, z: 0 },
-        rotationSpeed: { x: 0, y: 0, z: 0 },
-        scale: [25, 0.1, 25],
-        texturesPaths: ["res/icons/editor/chatgpt-gen-bg-inv.webp"],
-        name: "ground",
-        mesh: m.plane,
-        physics: { enabled: false }
+      if (isMobile() === false) {
+        app2.canvas.addEventListener("mouseup", (e) => {
+          setTimeout(() => {
+            if (e.button === 2) app2.getCamera().setProjection(2 * Math.PI / 5, app2.getCamera().aspect, 0.3, 200);
+          }, 100);
+        });
+      }
+      app2.canvas.addEventListener("ray.hit.mousedown", (e) => {
+        if (e.detail.button === 2) {
+          app2.getCamera().setProjection(0.5 * Math.PI / 5, app2.getCamera().aspect, 0.3, 200);
+          return;
+        }
+        fire();
       });
-      app.activateBloomEffect();
-      app.activateVolumetricEffect();
-      freekyChat.lightContainer[0].setPosY(65);
-      freekyChat.lightContainer[0].setIntensity(100);
-    }
+    }, { scale: [1, 1, 1] });
+    const fire = () => {
+      if (app2.player.ammo < 1 || app2.player.isDead) return;
+      app2.matrixSounds.play("shot");
+      app2.projectileSystem.fireProjectile();
+      app2.player.useAmmo(1);
+      if (app2.net?.send) {
+        app2.net.send({ type: "h3d-shot", v: 1, room: app2.net.sessionName });
+      }
+    };
   });
-  window.app = freekyChat;
+  window.app = app2;
 };
-loadFreekyChat();
-export {
-  loadFreekyChat
-};
+
+// examples/games/first-person-shooter/hang3d-entry.js
+loadHang3d();

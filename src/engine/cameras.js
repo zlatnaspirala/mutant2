@@ -961,6 +961,7 @@ export class FirstPersonCamera {
   _lookDisabled = false;
   _jumpVelocity = 0;
   _jumpVelocityAMP = 1;
+  jumpForce = 0.14;
   _isGrounded = false;
   usePointerEvents = false;
   MOUSE_SENS = MEConfig.MOUSE_SENS;
@@ -1239,9 +1240,8 @@ export class FirstPersonCamera {
   _handleKeyDown(e) {
     if(e.code === 'Space') {
       if(window.app?.collisionSystem?._onGround) {
-        window.app.collisionSystem._gravityAcc = 0.22;
+        window.app.collisionSystem._gravityAcc = this.jumpForce ?? 0.14;
         window.app.collisionSystem._onGround = false;
-        this._jumpVelocity = 1;
         this._dirtyAngle = true;
       }
     }
@@ -1260,7 +1260,7 @@ export class FirstPersonCamera {
   setDigital(e, value) {
     if(e.code === 'Space') {
       if(value === true && window.app?.collisionSystem?._onGround) {
-        window.app.collisionSystem._gravityAcc = 0.22;
+        window.app.collisionSystem._gravityAcc = this.jumpForce ?? 0.14;
         window.app.collisionSystem._onGround = false;
         this._dirtyAngle = true;
       }

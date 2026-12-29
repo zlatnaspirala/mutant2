@@ -61,7 +61,11 @@ app.get(['/signal/health', '/api/multiplayer/health'], (req, res) => {
   });
 });
 
-app.get(['/', '/index.html', '/race-game.html'], (req, res) => {
+app.get(['/', '/index.html', '/hang3d.html'], (req, res) => {
+  sendNoCacheFile(res, path.join(publicDir, 'hang3d.html'));
+});
+
+app.get('/race-game.html', (req, res) => {
   sendNoCacheFile(res, path.join(publicDir, 'race-game.html'));
 });
 
@@ -74,7 +78,7 @@ app.use(express.static(publicDir, { index: false, setHeaders: setCustomHeaders }
 
 app.use((req, res) => {
   if (req.accepts('html') && !path.extname(req.path)) {
-    sendNoCacheFile(res, path.join(publicDir, 'race-game.html'));
+    sendNoCacheFile(res, path.join(publicDir, 'hang3d.html'));
     return;
   }
   res.status(404).send('Not found');

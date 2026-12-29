@@ -65,7 +65,7 @@ export const MEConfig = {
   LOAD_AFTER_CLICK_MOBILE: false,
   FORCE_FULL_SCREEN: false,
   SINGLE_CAMERA: true,
-  CACHE: false,
+  CACHE: true,
   logLoopError: true,
 
   construct: function(options = {}) {
@@ -108,6 +108,9 @@ export const MEConfig = {
     }
     if(options.LOAD_AFTER_CLICK_MOBILE) {
       this.LOAD_AFTER_CLICK_MOBILE = options.LOAD_AFTER_CLICK_MOBILE;
+    }
+    if(typeof options.CACHE === 'boolean') {
+      this.CACHE = options.CACHE;
     }
     if(urlQ['fs']) {
       this.FORCE_FULL_SCREEN = Boolean(urlQ['fs']);

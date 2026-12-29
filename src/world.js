@@ -511,21 +511,21 @@ export default class MatrixEngineWGPU {
   }
 
   applyCanvasSize(scale) {
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
-    this.canvas.width = screenWidth * scale;
-    this.canvas.height = screenHeight * scale;
-    this.canvas.style.width = screenWidth + "px";
-    this.canvas.style.height = screenHeight + "px";
+    const screenWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+    const screenHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    this.canvas.width = Math.max(1, Math.floor(screenWidth * scale));
+    this.canvas.height = Math.max(1, Math.floor(screenHeight * scale));
+    this.canvas.style.width = screenWidth > 0 ? screenWidth + "px" : "100vw";
+    this.canvas.style.height = screenHeight > 0 ? screenHeight + "px" : "100vh";
   }
 
   applyCanvasSizeMobile(scaleX = 1, scaleY = 1) {
-    const screenWidth = window.innerWidth;
-    const screenHeight = window.innerHeight;
-    this.canvas.width = screenWidth * scaleX;
-    this.canvas.height = screenHeight * scaleY;
-    this.canvas.style.width = screenWidth + "px";
-    this.canvas.style.height = screenHeight + "px";
+    const screenWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+    const screenHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    this.canvas.width = Math.max(1, Math.floor(screenWidth * scaleX));
+    this.canvas.height = Math.max(1, Math.floor(screenHeight * scaleY));
+    this.canvas.style.width = screenWidth > 0 ? screenWidth + "px" : "100vw";
+    this.canvas.style.height = screenHeight > 0 ? screenHeight + "px" : "100vh";
   }
 
   getCamera() {return this.cameras[this.mainCameraParams.type]}

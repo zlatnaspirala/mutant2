@@ -6,7 +6,7 @@ export function setupCanvasFilters(canvasId) {
     canvas = document.getElementsByTagName('canvas')[0];
   }
 
-  const filterState = {
+  const defaults = {
     blur: "0px",
     grayscale: "0%",
     brightness: "100%",
@@ -17,19 +17,21 @@ export function setupCanvasFilters(canvasId) {
     hueRotate: "0deg"
   };
 
+  const filterState = {...defaults};
+
   function updateFilter() {
-    const filterString = `
-      blur(${filterState.blur}) 
-      grayscale(${filterState.grayscale}) 
-      brightness(${filterState.brightness}) 
-      contrast(${filterState.contrast}) 
-      saturate(${filterState.saturate}) 
-      sepia(${filterState.sepia}) 
-      invert(${filterState.invert}) 
+    if(!canvas) canvas = document.getElementsByTagName('canvas')[0];
+    if(!canvas) return;
+    canvas.style.filter = `
+      blur(${filterState.blur})
+      grayscale(${filterState.grayscale})
+      brightness(${filterState.brightness})
+      contrast(${filterState.contrast})
+      saturate(${filterState.saturate})
+      sepia(${filterState.sepia})
+      invert(${filterState.invert})
       hue-rotate(${filterState.hueRotate})
     `.trim();
-
-    canvas.style.filter = filterString;
   }
 
   const bindings = {
@@ -45,119 +47,273 @@ export function setupCanvasFilters(canvasId) {
 
   Object.entries(bindings).forEach(([selectId, key]) => {
     const el = document.getElementById(selectId);
+    if(!el) return;
     el.addEventListener("change", (e) => {
       filterState[key] = e.target.value;
       updateFilter();
     });
   });
 
+  const resetBtn = document.getElementById('resetFiltersBtn');
+  resetBtn?.addEventListener('click', () => {
+    Object.entries(bindings).forEach(([selectId, key]) => {
+      filterState[key] = defaults[key];
+      const el = document.getElementById(selectId);
+      if(el) el.value = defaults[key];
+    });
+    updateFilter();
+  });
+
   updateFilter();
 }
 
+const sectionStyle = `
+  border: 1px solid rgba(0, 255, 255, 0.35);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: rgba(10, 16, 20, 0.78);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+`;
+
+const rowStyle = `
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 11px;
+  color: #ccffff;
+`;
+
+const headingStyle = `
+  font-family: 'Orbitron', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #00ffff;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(0, 255, 255, 0.25);
+  padding-bottom: 5px;
+  margin-bottom: 2px;
+`;
+
+const sliderWrapStyle = `
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 58%;
+`;
+
+const valueStyle = `
+  min-width: 38px;
+  text-align: right;
+  color: #00ffee;
+  font-size: 11px;
+`;
+
+const toggleHTML = (id, label, checked = false) => `
+  <div style="${rowStyle}">
+    <span>${label}</span>
+    <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+      <input id="${id}" type="checkbox" ${checked ? 'checked' : ''}>
+      <span class="sliderSwitch round"></span>
+    </label>
+  </div>
+`;
+
+const sliderHTML = (id, label, min, max, step, value) => `
+  <div style="${rowStyle}">
+    <span>${label}</span>
+    <div style="${sliderWrapStyle}">
+      <input id="${id}" class="slider" type="range" min="${min}" max="${max}" step="${step}" value="${value}" style="height:8px;">
+      <span id="${id}Val" style="${valueStyle}">${value}</span>
+    </div>
+  </div>
+`;
+
 export let settingsBox = `
-<div style="">
-  <span style="font-size:170%" data-label="settings"></span>
-  <div style="justify-items: flex-end;margin:20px;" >
-    <div>
-      <span data-label="sounds"></span>
-      <label class="switch">
-        <input id="settingsAudios" type="checkbox">
-        <span class="sliderSwitch round"></span>
-      </label>
-    </div>
-    <div>
-      <span data-label="lightMove"></span>
-      <label class="switch">
-        <input id="settingsLight" type="checkbox">
-        <span class="sliderSwitch round"></span>
-      </label>
-    </div>
- 
-
-      <div>
-        <label>Blur:</label>
-        <select id="blurControl">
-          <option value="0px">Blur: 0</option>
-          <option value="1px">Blur: 1</option>
-          <option value="2px">Blur: 2</option>
-          <option value="3px">Blur: 3</option>
-        </select>
-      </div>
-
-      <div>
-      <label>Grayscale:</label>
-      <select id="grayscaleControl">
-        <option value="0%">Grayscale: 0%</option>
-        <option value="25%">Grayscale: 25%</option>
-        <option value="50%">Grayscale: 50%</option>
-        <option value="75%">Grayscale: 75%</option>
-        <option value="100%">Grayscale: 100%</option>
-      </select>
-      </div>
-      
-      <div>
-       <label>Brightness:</label>
-      <select id="brightnessControl">
-        <option value="100%">100%</option>
-        <option value="150%">150%</option>
-        <option value="200%">200%</option>
-      </select>
-      </div>
-      
-      <div>
-      <label>Contrast:</label>
-      <select id="contrastControl">
-        <option value="100%">100%</option>
-        <option value="150%">150%</option>
-        <option value="200%">200%</option>
-      </select>
-      </div>
-      
-      <div>
-      <label>Saturate:</label>
-      <select id="saturateControl">
-        <option value="100%">100%</option>
-        <option value="150%">150%</option>
-        <option value="200%">200%</option>
-      </select>
-     </div>
-      
-      <div>
-      <label>Sepia:</label>
-      <select id="sepiaControl">
-        <option value="0%">0%</option>
-        <option value="50%">50%</option>
-        <option value="100%">100%</option>
-      </select>
-     </div>
-      
-      <div>
-      <label>Invert:</label>
-      <select id="invertControl">
-        <option value="0%">0%</option>
-        <option value="50%">50%</option>
-        <option value="100%">100%</option>
-      </select>
-     </div>
-      
-      <div>
-      <label>Hue Rotate:</label>
-      <select id="hueControl">
-        <option value="0deg">0°</option>
-        <option value="90deg">90°</option>
-        <option value="180deg">180°</option>
-        <option value="270deg">270°</option>
-      </select>
-      </div>
- 
-    <div style="margin-top:20px;">
-      <button class="btn" onclick="document.getElementById('messageBox').style.display = 'none'">
-        <span data-label="hide"></span>
+<div style="display:flex;flex-direction:column;gap:14px;padding:18px 20px 36px 20px;box-sizing:border-box;position:relative;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
+    <span class="fancy-title" style="font-size:22px;width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
+    <div style="display:flex;gap:8px;">
+      <button id="resetPostFXBtn" class="btn" type="button" style="padding:8px 14px;">Reset FX</button>
+      <button id="resetFiltersBtn" class="btn" type="button" style="padding:8px 14px;">Reset Filters</button>
+      <button class="btn" type="button" style="padding:8px 14px;" onclick="document.getElementById('messageBox').style.display = 'none'">
+        <span data-label="hide">Hide</span>
       </button>
     </div>
-
-    <img src="res/icons/512.png" style="position:absolute;left:10px;top:5%;width:300px;z-index:-1;"/>
   </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
+
+    <!-- Scene general -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Scene general</div>
+      <div style="${rowStyle}">
+        <span data-label="sounds">Sounds</span>
+        <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+          <input id="settingsAudios" type="checkbox">
+          <span class="sliderSwitch round"></span>
+        </label>
+      </div>
+      <div style="${rowStyle}">
+        <span data-label="music">Music</span>
+        <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+          <input id="settingsMusic" type="checkbox" checked>
+          <span class="sliderSwitch round"></span>
+        </label>
+      </div>
+      ${sliderHTML('ppMusicVolume', 'Music Volume', 0, 1, 0.05, 0.2)}
+      <div style="${rowStyle}">
+        <span data-label="lightMove">Light Mood</span>
+        <label class="switch" style="transform:scale(0.82);transform-origin:right center;">
+          <input id="settingsLight" type="checkbox">
+          <span class="sliderSwitch round"></span>
+        </label>
+      </div>
+      ${sliderHTML('ppLightIntensity', 'Light Power', 2, 60, 1, 24)}
+    </div>
+
+    <!-- Bloom -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Bloom Pass</div>
+      ${toggleHTML('ppBloomEnabled', 'Enable Bloom', true)}
+      ${sliderHTML('ppBloomIntensity', 'Intensity', 0, 4, 0.1, 1.5)}
+      ${sliderHTML('ppBloomBlur', 'Blur Radius', 0, 20, 0.5, 6)}
+      ${sliderHTML('ppBloomThreshold', 'Threshold', 0, 2, 0.05, 0.6)}
+      ${sliderHTML('ppBloomKnee', 'Knee', 0, 1, 0.05, 0.5)}
+    </div>
+
+    <!-- Color Grade / Tonemap -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Color Grade &amp; Tonemap</div>
+      ${toggleHTML('ppGradeEnabled', 'Enable Grade', false)}
+      <div style="${rowStyle}">
+        <span>Tonemap</span>
+        <select id="ppTonemap" style="font-size:12px;padding:4px 8px;">
+          <option value="reinhard">Reinhard</option>
+          <option value="aces">ACES</option>
+          <option value="agx">AgX</option>
+          <option value="neutral">PBR Neutral</option>
+        </select>
+      </div>
+      ${sliderHTML('ppExposure', 'Exposure', 0.2, 3.0, 0.05, 1.0)}
+      ${sliderHTML('ppSaturation', 'Saturation', 0, 2.5, 0.05, 1.0)}
+      ${sliderHTML('ppContrast', 'Contrast', 0.4, 2.2, 0.05, 1.0)}
+      ${sliderHTML('ppVignette', 'Vignette', 0, 1, 0.05, 0)}
+      ${sliderHTML('ppGrain', 'Film Grain', 0, 0.25, 0.01, 0)}
+      ${sliderHTML('ppChromatic', 'Chromatic', 0, 0.02, 0.001, 0)}
+      ${sliderHTML('ppDistortion', 'Distortion', 0, 0.25, 0.01, 0)}
+    </div>
+
+    <!-- HZB / FXAA / Motion Blur -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">HZB / FXAA / Motion Blur</div>
+      ${toggleHTML('ppSSREnabled', 'HZB / SSR', true)}
+      ${toggleHTML('ppFXAAEnabled', 'FXAA Anti-Alias', false)}
+      ${toggleHTML('ppMotionBlurEnabled', 'Motion Blur', false)}
+      ${sliderHTML('ppMBStrength', 'Blur Strength', 0, 2.0, 0.05, 0.6)}
+      ${sliderHTML('ppMBSamples', 'Blur Samples', 2, 24, 1, 12)}
+      ${sliderHTML('ppMBMax', 'Max Blur', 0.005, 0.08, 0.005, 0.03)}
+    </div>
+
+    <!-- Volumetric Fog -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Volumetric Fog</div>
+      ${toggleHTML('ppVolumetricEnabled', 'Enable Fog', false)}
+      ${sliderHTML('ppVolDensity', 'Density', 0.005, 0.12, 0.005, 0.03)}
+      ${sliderHTML('ppVolScatter', 'Scatter', 0.1, 3.0, 0.1, 1.2)}
+      ${sliderHTML('ppVolFalloff', 'Height Falloff', 0.01, 0.5, 0.01, 0.08)}
+      ${sliderHTML('ppVolSteps', 'Steps', 8, 48, 4, 32)}
+    </div>
+
+    <!-- Sun Flare / Lens -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Sun Flare / Lens</div>
+      ${toggleHTML('ppSunFlareEnabled', 'Enable Flare', false)}
+      ${sliderHTML('ppFlareIntensity', 'Intensity', 0, 3.0, 0.1, 1.0)}
+      ${sliderHTML('ppFlareThreshold', 'Threshold', 0.005, 0.1, 0.005, 0.02)}
+    </div>
+
+    <!-- Legacy CSS Screen Filters -->
+    <div style="${sectionStyle}">
+      <div style="${headingStyle}">Screen Filters</div>
+      <div style="${rowStyle}">
+        <label for="blurControl">Blur</label>
+        <select id="blurControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0px">0px</option>
+          <option value="1px">1px</option>
+          <option value="2px">2px</option>
+          <option value="3px">3px</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="grayscaleControl">Grayscale</label>
+        <select id="grayscaleControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0%">0%</option>
+          <option value="25%">25%</option>
+          <option value="50%">50%</option>
+          <option value="75%">75%</option>
+          <option value="100%">100%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="brightnessControl">Brightness</label>
+        <select id="brightnessControl" style="font-size:12px;padding:4px 8px;">
+          <option value="100%">100%</option>
+          <option value="150%">150%</option>
+          <option value="200%">200%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="contrastControl">Contrast</label>
+        <select id="contrastControl" style="font-size:12px;padding:4px 8px;">
+          <option value="100%">100%</option>
+          <option value="150%">150%</option>
+          <option value="200%">200%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="saturateControl">Saturate</label>
+        <select id="saturateControl" style="font-size:12px;padding:4px 8px;">
+          <option value="100%">100%</option>
+          <option value="150%">150%</option>
+          <option value="200%">200%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="sepiaControl">Sepia</label>
+        <select id="sepiaControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0%">0%</option>
+          <option value="50%">50%</option>
+          <option value="100%">100%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="invertControl">Invert</label>
+        <select id="invertControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0%">0%</option>
+          <option value="50%">50%</option>
+          <option value="100%">100%</option>
+        </select>
+      </div>
+      <div style="${rowStyle}">
+        <label for="hueControl">Hue Rotate</label>
+        <select id="hueControl" style="font-size:12px;padding:4px 8px;">
+          <option value="0deg">0°</option>
+          <option value="90deg">90°</option>
+          <option value="180deg">180°</option>
+          <option value="270deg">270°</option>
+        </select>
+      </div>
+    </div>
+
+  </div>
+
+  <img src="res/icons/512.png" style="position:fixed;right:18px;bottom:14px;width:140px;opacity:0.08;pointer-events:none;z-index:-1;"/>
 </div>`;
 
 export let welcomeBoxHTML =
@@ -168,99 +324,445 @@ export let welcomeBoxHTML =
        <input id='nickId' style="text-align: center;height:50px;font-size:100%;width:250px" class="fancy-label" type="text" value="" />
       </div>
      <button id="startFromWelcome" class="btn" ><span style="font-size:30px;margin:15px;padding:10px" data-label="startGame"></span></button> <br>
-     <div><span class="fancy-label" data-label="changeLang"></span></div> 
+     <div><span class="fancy-label" data-label="changeLang"></span></div>
      <button class="btn" onclick="
       app.label.loadMultilang('en').then(r => {
         app.label.get = r;
         app.label.update()
       });
-     " ><span data-label="english"></span></button> 
+     " ><span data-label="english"></span></button>
      <button class="btn" onclick="app.label.loadMultilang('sr').then(r => {
         app.label.get = r
         app.label.update() })" ><span data-label="serbian"></span></button>`;
 
 export class hang3dUI {
   constructor() {
-    var messageBox = document.createElement('div')
+    var messageBox = document.createElement('div');
     messageBox.id = 'messageBox';
-    messageBox.classList.add('msg-box')
-    // messageBox.innerHTML = welcomeBoxHTML;
-    messageBox.style.display = 'none';
-    messageBox.style.zIndex = 10000;
-    messageBox.style.top = isMobile() ? '0' : '0';
-    messageBox.style.width = isMobile() ? '100%' : '82%';
-    messageBox.style.height = isMobile() ? '100%' : '100%';
-    messageBox.style.background = 'black';
+    messageBox.classList.add('msg-box');
+    Object.assign(messageBox.style, {
+      display: 'none',
+      zIndex: '10000',
+      top: isMobile() ? '0' : '2%',
+      width: isMobile() ? '100%' : '86%',
+      maxWidth: '1120px',
+      height: isMobile() ? '100%' : '94%',
+      padding: '0',
+      overflowY: 'auto',
+      overflowX: 'hidden',
+      background: 'rgba(0, 0, 0, 0.94)',
+      border: '2px solid #00ffff',
+      boxShadow: '0 0 24px rgba(0, 255, 255, 0.25)',
+      boxSizing: 'border-box'
+    });
     messageBox.innerHTML = settingsBox;
     document.body.appendChild(messageBox);
-    var settings = document.createElement('div')
+
+    var settings = document.createElement('div');
     settings.id = 'settings';
     Object.assign(settings.style, {
       position: 'fixed',
       top: `2%`,
       right: `5%`,
-      // width: '140px',
       fontSize: `11px`,
       background: `rgba(0,0,0,1)`,
       border: `2px solid rgba(255,255,255,1)`,
       borderRadius: `10px`,
       zIndex: '9999',
-      overflow: 'hidden'
+      overflow: 'hidden',
+      cursor: 'pointer'
     });
     settings.classList.add('btn');
-    settings.innerHTML = `<span data-label="settings"></span>`;
+    settings.innerHTML = `<span data-label="settings">SETTINGS</span>`;
     document.body.appendChild(settings);
-    
-    if (localStorage.getItem('settingsAudios') === 'on') {
-      byId('settingsAudios').click();
-      byId('settingsAudios').value = 'on';
-      byId('settingsAudios').checked = true;
-      // app.matrixSounds.play('music');
-    } else if (localStorage.getItem('settingsAudios') === 'off') { 
-      byId('settingsAudios').value = 'off';
-      byId('settingsAudios').checked = false;
+
+    this._bindAudioAndLight();
+    this._bindPostProcessing();
+    setupCanvasFilters();
+
+    settings.addEventListener('click', () => {
+      if(messageBox.style.display === 'none') {
+        this.syncPostProcessing();
+        messageBox.style.display = 'block';
+      } else {
+        messageBox.style.display = 'none';
+      }
+      dispatchEvent(new CustomEvent('updateLang', {}));
+    });
+    dispatchEvent(new CustomEvent('updateLang', {}));
+  }
+
+  _bindAudioAndLight() {
+    const audioToggle = byId('settingsAudios');
+    const musicToggle = byId('settingsMusic');
+    const musicAudio = app.matrixSounds?.audios?.music;
+
+    const savedMusicVol = parseFloat(localStorage.getItem('settingsMusicVolume'));
+    const initialMusicVol = Number.isFinite(savedMusicVol)
+      ? Math.max(0, Math.min(1, savedMusicVol))
+      : 0.2;
+    this._setSliderValue('ppMusicVolume', initialMusicVol);
+    if(musicAudio) {
+      musicAudio.volume = initialMusicVol;
+    }
+
+    const isMusicEnabled = () => Boolean(musicToggle?.checked);
+    const applyMusicState = () => {
+      if(!musicAudio) return;
+      const shouldPlay = isMusicEnabled() && app.matrixSounds.enabled;
+      musicAudio.loop = isMusicEnabled();
+      if(shouldPlay) {
+        if(musicAudio.paused) {
+          musicAudio.play().catch((err) => {
+            if(err?.name !== 'NotAllowedError') console.warn('music play error:', err);
+          });
+        }
+      } else {
+        musicAudio.pause();
+      }
+    };
+
+    if(localStorage.getItem('settingsAudios') === 'on') {
+      audioToggle.checked = true;
+      audioToggle.value = 'on';
+    } else if(localStorage.getItem('settingsAudios') === 'off') {
+      audioToggle.checked = false;
+      audioToggle.value = 'off';
+      app.matrixSounds.muteAll();
     } else {
-      byId('settingsAudios').click();
-      byId('settingsAudios').value = 'on';
-      byId('settingsAudios').checked = true;
-      // app.matrixSounds.play('music');
+      audioToggle.checked = true;
+      audioToggle.value = 'on';
       localStorage.setItem('settingsAudios', 'on');
     }
-    byId('settingsAudios').addEventListener('change', (e) => {
-      console.log("byId('settingsAudios')", byId('settingsAudios'))
-      if(e.target.checked == true) {
+
+    if(musicToggle) {
+      const savedMusic = localStorage.getItem('settingsMusic');
+      if(savedMusic === 'off') {
+        musicToggle.checked = false;
+        musicToggle.value = 'off';
+      } else {
+        musicToggle.checked = true;
+        musicToggle.value = 'on';
+        if(savedMusic !== 'on') localStorage.setItem('settingsMusic', 'on');
+      }
+      applyMusicState();
+
+      musicToggle.addEventListener('change', (e) => {
+        if(e.target.checked) {
+          e.target.value = 'on';
+          localStorage.setItem('settingsMusic', 'on');
+        } else {
+          e.target.value = 'off';
+          localStorage.setItem('settingsMusic', 'off');
+        }
+        applyMusicState();
+      });
+    }
+
+    // Retry music start on first user gesture if browser autoplay blocked initial play
+    const unlockMusic = () => {
+      if(isMusicEnabled() && app.matrixSounds.enabled && musicAudio?.paused) {
+        musicAudio.play().catch(() => {});
+      }
+      if(!musicAudio?.paused || !isMusicEnabled()) {
+        removeEventListener('pointerdown', unlockMusic);
+        removeEventListener('keydown', unlockMusic);
+      }
+    };
+    addEventListener('pointerdown', unlockMusic, {passive: true});
+    addEventListener('keydown', unlockMusic, {passive: true});
+
+    audioToggle.addEventListener('change', (e) => {
+      if(e.target.checked) {
         app.matrixSounds.unmuteAll();
-        // app.matrixSounds.play('music');
         localStorage.setItem('settingsAudios', 'on');
+        applyMusicState();
       } else {
         app.matrixSounds.muteAll();
         localStorage.setItem('settingsAudios', 'off');
       }
     });
-    byId('settingsLight').addEventListener('change', (e) => {
-      if(e.target.checked == true) {
-        const light = app.lightContainer[0];
-        // light.setPosition(0, 60, 0);
-        light.setIntensity(10);
-        light.setColor([100, 1, 100])
+
+    this._bindSlider('ppMusicVolume', (v) => {
+      const vol = Math.max(0, Math.min(1, v));
+      localStorage.setItem('settingsMusicVolume', String(vol));
+      if(musicAudio) musicAudio.volume = vol;
+    });
+
+    byId('settingsLight')?.addEventListener('change', (e) => {
+      const light = app.lightContainer?.[0];
+      if(!light) return;
+      if(e.target.checked) {
+        light.setColor([100, 1, 100]);
       } else {
-        const light = app.lightContainer[0];
-        // light.setPosition(0, 60, 0);
-        light.setIntensity(10);
-        light.setColor([1, 2, 1])
+        light.setColor([1, 2, 1]);
       }
     });
-    setupCanvasFilters();
 
-    settings.addEventListener('click', () => {
-      if(messageBox.style.display === 'none') {
-        messageBox.style.display = 'block';
-      } else {
-        messageBox.style.display = 'none';
-      }
-      dispatchEvent(new CustomEvent('updateLang', {}))
-
+    this._bindSlider('ppLightIntensity', (v) => {
+      app.lightContainer?.[0]?.setIntensity(v);
     });
-    dispatchEvent(new CustomEvent('updateLang', {}))
+  }
+
+  _bindSlider(id, onChange) {
+    const el = byId(id);
+    const valEl = byId(id + 'Val');
+    if(!el) return;
+    el.addEventListener('input', (e) => {
+      const num = parseFloat(e.target.value);
+      if(valEl) valEl.textContent = e.target.value;
+      onChange(num);
+    });
+  }
+
+  _setSliderValue(id, val) {
+    const el = byId(id);
+    const valEl = byId(id + 'Val');
+    if(el) el.value = String(val);
+    if(valEl) valEl.textContent = String(val);
+  }
+
+  _ensurePresentBindGroup() {
+    if(app.bloomBindGroup && app.noBloomBindGroup) {
+      app._activeBindGroup = app.bloomPass?.enabled ? app.bloomBindGroup : app.noBloomBindGroup;
+    }
+  }
+
+  _ensureBloom() {
+    if(!app.bloomPass?.enabled) {
+      if(typeof app.bloomPass?.setIntensity === 'function' && app.bloomPass.brightPipeline) {
+        app.bloomPass.enabled = true;
+      } else {
+        app.activateBloomEffect();
+      }
+      this._ensurePresentBindGroup();
+    }
+  }
+
+  _bindPostProcessing() {
+    // Bloom Pass
+    byId('ppBloomEnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) {
+        this._ensureBloom();
+      } else {
+        // Volumetric composites into bloom, so disable it if bloom turns off
+        if(app.volumetricPass?.enabled) {
+          app.volumetricPass.enabled = false;
+          byId('ppVolumetricEnabled').checked = false;
+          app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+        }
+        if(app.bloomPass) app.bloomPass.enabled = false;
+        this._ensurePresentBindGroup();
+      }
+    });
+    this._bindSlider('ppBloomIntensity', (v) => app.bloomPass?.setIntensity?.(v));
+    this._bindSlider('ppBloomBlur', (v) => app.bloomPass?.setBlurRadius?.(v));
+    this._bindSlider('ppBloomThreshold', (v) => app.bloomPass?.setThreshold?.(v));
+    this._bindSlider('ppBloomKnee', (v) => app.bloomPass?.setKnee?.(v));
+
+    // Color Grade / Tonemap Pass
+    const ensureGrade = () => {
+      if(!app.gradePass?.pipeline) {
+        app.activateGrade();
+      } else {
+        app.gradePass.enabled = true;
+      }
+      const gradeToggle = byId('ppGradeEnabled');
+      if(gradeToggle && !gradeToggle.checked) gradeToggle.checked = true;
+    };
+
+    byId('ppGradeEnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) {
+        ensureGrade();
+      } else if(app.gradePass) {
+        app.gradePass.enabled = false;
+      }
+    });
+
+    byId('ppTonemap')?.addEventListener('change', (e) => {
+      ensureGrade();
+      app.gradePass?.setTonemap?.(e.target.value);
+    });
+    this._bindSlider('ppExposure', (v) => {ensureGrade(); app.gradePass?.setExposure?.(v);});
+    this._bindSlider('ppSaturation', (v) => {ensureGrade(); app.gradePass?.setSaturation?.(v);});
+    this._bindSlider('ppContrast', (v) => {ensureGrade(); app.gradePass?.setContrast?.(v);});
+    this._bindSlider('ppVignette', (v) => {ensureGrade(); app.gradePass?.setVignette?.(v);});
+    this._bindSlider('ppGrain', (v) => {ensureGrade(); app.gradePass?.setGrain?.(v);});
+    this._bindSlider('ppChromatic', (v) => {ensureGrade(); app.gradePass?.setChromatic?.(v);});
+    this._bindSlider('ppDistortion', (v) => {ensureGrade(); app.gradePass?.setDistortion?.(v);});
+
+    // HZB / SSR
+    byId('ppSSREnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) {
+        if(!app.ssrPass?.ssrPipeline) app.activateHZB();
+        else app.ssrPass.enabled = true;
+      } else if(app.ssrPass) {
+        app.ssrPass.enabled = false;
+      }
+      this._ensurePresentBindGroup();
+    });
+
+    // FXAA
+    byId('ppFXAAEnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) {
+        if(!app.fxaaPass?.pipeline) app.activateFXAA();
+        else app.fxaaPass.enabled = true;
+      } else if(app.fxaaPass) {
+        app.fxaaPass.enabled = false;
+      }
+    });
+
+    // Motion Blur
+    const ensureMotionBlur = () => {
+      if(!app.motionBlurPass?.pipeline) {
+        app.activateMotionBlur({
+          strength: parseFloat(byId('ppMBStrength').value),
+          samples: parseInt(byId('ppMBSamples').value, 10),
+          maxBlur: parseFloat(byId('ppMBMax').value)
+        });
+      } else {
+        app.motionBlurPass.enabled = true;
+      }
+      const mbToggle = byId('ppMotionBlurEnabled');
+      if(mbToggle && !mbToggle.checked) mbToggle.checked = true;
+    };
+
+    byId('ppMotionBlurEnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) ensureMotionBlur();
+      else if(app.motionBlurPass) app.motionBlurPass.enabled = false;
+    });
+    this._bindSlider('ppMBStrength', (v) => {ensureMotionBlur(); app.motionBlurPass?.setStrength?.(v);});
+    this._bindSlider('ppMBSamples', (v) => {ensureMotionBlur(); app.motionBlurPass?.setSamples?.(v);});
+    this._bindSlider('ppMBMax', (v) => {ensureMotionBlur(); app.motionBlurPass?.setMaxBlur?.(v);});
+
+    // Volumetric Fog
+    const ensureVolumetric = () => {
+      this._ensureBloom();
+      byId('ppBloomEnabled').checked = true;
+      if(!app.volumetricPass?.marchPipeline) {
+        app.activateVolumetricEffect({
+          density: parseFloat(byId('ppVolDensity').value),
+          steps: parseInt(byId('ppVolSteps').value, 10),
+          scatterStrength: parseFloat(byId('ppVolScatter').value),
+          heightFalloff: parseFloat(byId('ppVolFalloff').value),
+          lightColor: [1.0, 0.88, 0.65]
+        });
+      } else {
+        app.volumetricPass.enabled = true;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.volumetricPass.compositeOutputTexView);
+      }
+      const volToggle = byId('ppVolumetricEnabled');
+      if(volToggle && !volToggle.checked) volToggle.checked = true;
+    };
+
+    byId('ppVolumetricEnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) {
+        ensureVolumetric();
+      } else if(app.volumetricPass) {
+        app.volumetricPass.enabled = false;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+      }
+    });
+    this._bindSlider('ppVolDensity', (v) => {ensureVolumetric(); app.volumetricPass?.setDensity?.(v);});
+    this._bindSlider('ppVolScatter', (v) => {ensureVolumetric(); app.volumetricPass?.setScatterStrength?.(v);});
+    this._bindSlider('ppVolFalloff', (v) => {ensureVolumetric(); app.volumetricPass?.setHeightFalloff?.(v);});
+    this._bindSlider('ppVolSteps', (v) => {ensureVolumetric(); app.volumetricPass?.setSteps?.(v);});
+
+    // Sun Flare / Lens
+    const ensureSunFlare = () => {
+      if(!app.sunFlarePass?.flarePipeline) {
+        app.activateSunFlare({intensity: parseFloat(byId('ppFlareIntensity').value)});
+      } else {
+        app.sunFlarePass.enabled = true;
+      }
+      const flareToggle = byId('ppSunFlareEnabled');
+      if(flareToggle && !flareToggle.checked) flareToggle.checked = true;
+    };
+
+    byId('ppSunFlareEnabled')?.addEventListener('change', (e) => {
+      if(e.target.checked) ensureSunFlare();
+      else if(app.sunFlarePass) app.sunFlarePass.enabled = false;
+    });
+    this._bindSlider('ppFlareIntensity', (v) => {ensureSunFlare(); app.sunFlarePass?.setIntensity?.(v);});
+    this._bindSlider('ppFlareThreshold', (v) => {ensureSunFlare(); app.sunFlarePass?.setThreshold?.(v);});
+
+    // Reset all Post-FX to Hang3D defaults
+    byId('resetPostFXBtn')?.addEventListener('click', () => {
+      this._ensureBloom();
+      byId('ppBloomEnabled').checked = true;
+      app.bloomPass?.setIntensity?.(1.5);
+      app.bloomPass?.setBlurRadius?.(6.0);
+      app.bloomPass?.setThreshold?.(0.6);
+      app.bloomPass?.setKnee?.(0.5);
+      this._setSliderValue('ppBloomIntensity', 1.5);
+      this._setSliderValue('ppBloomBlur', 6);
+      this._setSliderValue('ppBloomThreshold', 0.6);
+      this._setSliderValue('ppBloomKnee', 0.5);
+
+      if(app.ssrPass) {
+        if(!app.ssrPass.ssrPipeline) app.activateHZB();
+        else app.ssrPass.enabled = true;
+      }
+      byId('ppSSREnabled').checked = true;
+      this._ensurePresentBindGroup();
+
+      if(app.gradePass) {
+        app.gradePass.enabled = false;
+        app.gradePass.setTonemap?.('reinhard');
+        app.gradePass.setExposure?.(1.0);
+        app.gradePass.setSaturation?.(1.0);
+        app.gradePass.setContrast?.(1.0);
+        app.gradePass.setVignette?.(0.0);
+        app.gradePass.setGrain?.(0.0);
+        app.gradePass.setChromatic?.(0.0);
+        app.gradePass.setDistortion?.(0.0);
+      }
+      byId('ppGradeEnabled').checked = false;
+      byId('ppTonemap').value = 'reinhard';
+      this._setSliderValue('ppExposure', 1.0);
+      this._setSliderValue('ppSaturation', 1.0);
+      this._setSliderValue('ppContrast', 1.0);
+      this._setSliderValue('ppVignette', 0);
+      this._setSliderValue('ppGrain', 0);
+      this._setSliderValue('ppChromatic', 0);
+      this._setSliderValue('ppDistortion', 0);
+
+      if(app.fxaaPass) app.fxaaPass.enabled = false;
+      byId('ppFXAAEnabled').checked = false;
+
+      if(app.motionBlurPass) app.motionBlurPass.enabled = false;
+      byId('ppMotionBlurEnabled').checked = false;
+      this._setSliderValue('ppMBStrength', 0.6);
+      this._setSliderValue('ppMBSamples', 12);
+      this._setSliderValue('ppMBMax', 0.03);
+
+      if(app.volumetricPass) {
+        app.volumetricPass.enabled = false;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+      }
+      byId('ppVolumetricEnabled').checked = false;
+      this._setSliderValue('ppVolDensity', 0.03);
+      this._setSliderValue('ppVolScatter', 1.2);
+      this._setSliderValue('ppVolFalloff', 0.08);
+      this._setSliderValue('ppVolSteps', 32);
+
+      if(app.sunFlarePass) app.sunFlarePass.enabled = false;
+      byId('ppSunFlareEnabled').checked = false;
+      this._setSliderValue('ppFlareIntensity', 1.0);
+      this._setSliderValue('ppFlareThreshold', 0.02);
+
+      app.lightContainer?.[0]?.setIntensity(24);
+      this._setSliderValue('ppLightIntensity', 24);
+    });
+  }
+
+  syncPostProcessing() {
+    if(byId('ppBloomEnabled')) byId('ppBloomEnabled').checked = Boolean(app.bloomPass?.enabled);
+    if(byId('ppSSREnabled')) byId('ppSSREnabled').checked = Boolean(app.ssrPass?.enabled);
+    if(byId('ppGradeEnabled')) byId('ppGradeEnabled').checked = Boolean(app.gradePass?.enabled);
+    if(byId('ppFXAAEnabled')) byId('ppFXAAEnabled').checked = Boolean(app.fxaaPass?.enabled);
+    if(byId('ppMotionBlurEnabled')) byId('ppMotionBlurEnabled').checked = Boolean(app.motionBlurPass?.enabled);
+    if(byId('ppVolumetricEnabled')) byId('ppVolumetricEnabled').checked = Boolean(app.volumetricPass?.enabled);
+    if(byId('ppSunFlareEnabled')) byId('ppSunFlareEnabled').checked = Boolean(app.sunFlarePass?.enabled);
   }
 }
