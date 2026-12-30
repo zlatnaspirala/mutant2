@@ -991,7 +991,8 @@ export class FirstPersonCamera {
     this._recalculateViewVP();
     if(isMobile() === true && options.isActive === 'init active cam') {
       MobileDOM.createWASD(this, {
-        margin: 50,
+        marginR: 16,
+        marginB: 16,
         forMobileJoystick: true,
         color: 'red'
       });
@@ -2096,8 +2097,8 @@ export const MobileDOM = {
   eventCancel: null,
   createWASD(camera, options = {}) {
     const size = options.size ?? 60;
-    const marginR = options.marginR ?? 0;
-    const marginB = options.marginB ?? 0;
+    const marginR = options.marginR ?? options.margin ?? 0;
+    const marginB = options.marginB ?? options.margin ?? 0;
     const opacity = options.opacity ?? 0.35;
     const color = options.color ?? '#ffffff';
     const forMobileJoystick = options.forMobileJoystick ?? false;
@@ -2244,7 +2245,8 @@ export const MobileDOM = {
     const opacity = options.opacity ?? 0.35;
     const image = options.image ?? null;
     const setID = options.id ?? null;
-    const fontSize = options.fontSize ?? `${size * 0.25}px`;
+    const toPx = (v) => (typeof v === 'number' ? `${v}px` : String(v));
+    const fontSize = options.fontSize !== undefined ? toPx(options.fontSize) : `${size * 0.25}px`;
     const borderRadius = options.borderRadius ?? '50%';
     const btn = document.createElement('div');
     if(setID !== null) {btn.id = setID;}
@@ -2252,8 +2254,8 @@ export const MobileDOM = {
       position: 'fixed',
       bottom: `${bottom}%`,
       left: `${left}%`,
-      width: `${width}px`,
-      height: `${height}px`,
+      width: toPx(width),
+      height: toPx(height),
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',

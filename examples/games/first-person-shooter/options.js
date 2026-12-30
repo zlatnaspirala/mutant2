@@ -1,4 +1,4 @@
-import {byId, isMobile} from "../../../src/engine/utils";
+import {byId, isMobile, loadTextureView} from "../../../src/engine/utils";
 
 export function setupCanvasFilters(canvasId) {
   let canvas = document.getElementById(canvasId);
@@ -135,19 +135,19 @@ const sliderHTML = (id, label, min, max, step, value) => `
 `;
 
 export let settingsBox = `
-<div style="display:flex;flex-direction:column;gap:14px;padding:18px 20px 36px 20px;box-sizing:border-box;position:relative;">
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
-    <span class="fancy-title" style="font-size:22px;width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
-    <div style="display:flex;gap:8px;">
-      <button id="resetPostFXBtn" class="btn" type="button" style="padding:8px 14px;">Reset FX</button>
-      <button id="resetFiltersBtn" class="btn" type="button" style="padding:8px 14px;">Reset Filters</button>
-      <button class="btn" type="button" style="padding:8px 14px;" onclick="document.getElementById('messageBox').style.display = 'none'">
+<div style="display:flex;flex-direction:column;gap:12px;padding:${isMobile() ? '12px 12px 32px 12px' : '18px 20px 36px 20px'};box-sizing:border-box;position:relative;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
+    <span class="fancy-title" style="font-size:${isMobile() ? '17px' : '22px'};width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="resetPostFXBtn" class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};">Reset FX</button>
+      <button id="resetFiltersBtn" class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};">Reset Filters</button>
+      <button class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};" onclick="document.getElementById('messageBox').style.display = 'none'">
         <span data-label="hide">Hide</span>
       </button>
     </div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 240px), 1fr));gap:10px;">
 
     <!-- Scene general -->
     <div style="${sectionStyle}">
@@ -220,14 +220,69 @@ export let settingsBox = `
       ${sliderHTML('ppMBMax', 'Max Blur', 0.005, 0.08, 0.005, 0.03)}
     </div>
 
-    <!-- Volumetric Fog -->
+    <!-- Atmosphere & Volumetric (Fog / Clouds / Texture Projection) -->
     <div style="${sectionStyle}">
-      <div style="${headingStyle}">Volumetric Fog</div>
-      ${toggleHTML('ppVolumetricEnabled', 'Enable Fog', false)}
-      ${sliderHTML('ppVolDensity', 'Density', 0.005, 0.12, 0.005, 0.03)}
-      ${sliderHTML('ppVolScatter', 'Scatter', 0.1, 3.0, 0.1, 1.2)}
-      ${sliderHTML('ppVolFalloff', 'Height Falloff', 0.01, 0.5, 0.01, 0.08)}
-      ${sliderHTML('ppVolSteps', 'Steps', 8, 48, 4, 32)}
+      <div style="${headingStyle}">Volumetric &amp; Clouds</div>
+      <div style="${rowStyle}">
+        <span>Mode</span>
+        <select id="ppVolMode" style="font-size:12px;padding:4px 8px;">
+          <option value="off">Off</option>
+          <option value="fog">Volumetric Fog</option>
+          <option value="clouds">Volumetric Clouds</option>
+          <option value="texproj" selected>Texture Projection</option>
+        </select>
+      </div>
+
+      <!-- Fog sub-panel -->
+      <div id="ppVolSubFog" style="display:none;flex-direction:column;gap:8px;">
+        ${sliderHTML('ppVolDensity', 'Density', 0.005, 0.12, 0.005, 0.03)}
+        ${sliderHTML('ppVolScatter', 'Scatter', 0.1, 3.0, 0.1, 1.2)}
+        ${sliderHTML('ppVolFalloff', 'Height Falloff', 0.01, 0.5, 0.01, 0.08)}
+        ${sliderHTML('ppVolSteps', 'Steps', 8, 48, 4, isMobile() ? 16 : 32)}
+      </div>
+
+      <!-- Clouds sub-panel -->
+      <div id="ppVolSubClouds" style="display:none;flex-direction:column;gap:8px;">
+        ${sliderHTML('ppCloudCoverage', 'Coverage', 0.05, 0.95, 0.02, 0.58)}
+        ${sliderHTML('ppCloudDensity', 'Density', 0.005, 0.15, 0.005, 0.03)}
+        ${sliderHTML('ppCloudBase', 'Cloud Base', 2, 80, 2, 24)}
+        ${sliderHTML('ppCloudTop', 'Cloud Top', 12, 160, 2, 58)}
+        ${sliderHTML('ppCloudNoise', 'Noise Scale', 0.005, 0.1, 0.005, 0.035)}
+        ${sliderHTML('ppCloudWind', 'Wind Speed', 0, 4.0, 0.1, 0.8)}
+        ${sliderHTML('ppCloudScatter', 'Scatter', 0.1, 3.0, 0.1, 1.2)}
+        ${sliderHTML('ppCloudSteps', 'Steps', 8, 48, 4, isMobile() ? 16 : 24)}
+      </div>
+
+      <!-- Volumetric Texture Projection sub-panel -->
+      <div id="ppVolSubTexProj" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="${rowStyle}">
+          <span>Texture</span>
+          <select id="ppTpTex" style="font-size:12px;padding:4px 8px;max-width:58%;">
+            <option value="./res/textures/shooter/hang3d.png">Hang3D Logo</option>
+            <option value="./res/textures/shooter/metal-block.webp">Metal Block</option>
+            <option value="./res/textures/shooter/metal-block-brown.webp">Metal Brown</option>
+            <option value="./res/textures/shooter/decal.webp">Decal</option>
+          </select>
+        </div>
+        <div style="${rowStyle}">
+          <span>FX Mode</span>
+          <select id="ppTpMode" style="font-size:12px;padding:4px 8px;max-width:58%;">
+            <option value="0">Static</option>
+            <option value="1" selected>Spinning Gobo</option>
+            <option value="2">Scrolling Clouds</option>
+            <option value="3">Pulse / Flicker</option>
+            <option value="4">Chromatic Split</option>
+          </select>
+        </div>
+        ${sliderHTML('ppTpIntensity', 'Intensity', 0, 2.0, 0.05, 1.35)}
+        ${sliderHTML('ppTpDensity', 'Density', 0.005, 0.12, 0.005, 0.045)}
+        ${sliderHTML('ppTpScatter', 'Scatter', 0.1, 3.0, 0.1, 1.3)}
+        ${sliderHTML('ppTpFalloff', 'Height Falloff', 0.01, 0.5, 0.01, 0.08)}
+        ${sliderHTML('ppTpRange', 'Range', 15, 200, 5, 95)}
+        ${sliderHTML('ppTpSteps', 'Steps', 8, 48, 4, isMobile() ? 16 : 28)}
+        ${toggleHTML('ppTpTemporal', 'Temporal Reproj', true)}
+        ${sliderHTML('ppTpTemporalBlend', 'Temporal Blend', 0, 1.0, 0.05, 0.75)}
+      </div>
     </div>
 
     <!-- Sun Flare / Lens -->
@@ -342,16 +397,20 @@ export class hang3dUI {
     messageBox.classList.add('msg-box');
     Object.assign(messageBox.style, {
       display: 'none',
-      zIndex: '10000',
+      position: 'fixed',
+      zIndex: '10001',
       top: isMobile() ? '0' : '2%',
-      width: isMobile() ? '100%' : '86%',
-      maxWidth: '1120px',
-      height: isMobile() ? '100%' : '94%',
+      left: isMobile() ? '0' : '50%',
+      translate: isMobile() ? 'none' : '-50%',
+      width: isMobile() ? '100vw' : '86%',
+      maxWidth: isMobile() ? '100vw' : '1120px',
+      height: isMobile() ? '100dvh' : '94%',
       padding: '0',
       overflowY: 'auto',
       overflowX: 'hidden',
       background: 'rgba(0, 0, 0, 0.94)',
-      border: '2px solid #00ffff',
+      border: isMobile() ? '1px solid #00ffff' : '2px solid #00ffff',
+      borderRadius: isMobile() ? '0' : '6px',
       boxShadow: '0 0 24px rgba(0, 255, 255, 0.25)',
       boxSizing: 'border-box'
     });
@@ -362,13 +421,14 @@ export class hang3dUI {
     settings.id = 'settings';
     Object.assign(settings.style, {
       position: 'fixed',
-      top: `2%`,
-      right: `5%`,
-      fontSize: `11px`,
-      background: `rgba(0,0,0,1)`,
-      border: `2px solid rgba(255,255,255,1)`,
+      top: isMobile() ? 'max(8px, env(safe-area-inset-top))' : '12px',
+      right: isMobile() ? 'max(10px, env(safe-area-inset-right))' : '16px',
+      padding: isMobile() ? '8px 12px' : '10px 18px',
+      fontSize: isMobile() ? '10px' : '11px',
+      background: `rgba(0,0,0,0.92)`,
+      border: `2px solid rgba(255,255,255,0.95)`,
       borderRadius: `10px`,
-      zIndex: '9999',
+      zIndex: '10000',
       overflow: 'hidden',
       cursor: 'pointer'
     });
@@ -545,12 +605,14 @@ export class hang3dUI {
       if(e.target.checked) {
         this._ensureBloom();
       } else {
-        // Volumetric composites into bloom, so disable it if bloom turns off
+        // Volumetric passes composite into bloom, so disable active mode if bloom turns off
         if(app.volumetricPass?.enabled) {
           app.volumetricPass.enabled = false;
-          byId('ppVolumetricEnabled').checked = false;
           app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
         }
+        this._volMode = 'off';
+        if(byId('ppVolMode')) byId('ppVolMode').value = 'off';
+        this._syncVolSubPanels?.('off');
         if(app.bloomPass) app.bloomPass.enabled = false;
         this._ensurePresentBindGroup();
       }
@@ -635,38 +697,182 @@ export class hang3dUI {
     this._bindSlider('ppMBSamples', (v) => {ensureMotionBlur(); app.motionBlurPass?.setSamples?.(v);});
     this._bindSlider('ppMBMax', (v) => {ensureMotionBlur(); app.motionBlurPass?.setMaxBlur?.(v);});
 
-    // Volumetric Fog
-    const ensureVolumetric = () => {
-      this._ensureBloom();
-      byId('ppBloomEnabled').checked = true;
-      if(!app.volumetricPass?.marchPipeline) {
-        app.activateVolumetricEffect({
-          density: parseFloat(byId('ppVolDensity').value),
-          steps: parseInt(byId('ppVolSteps').value, 10),
-          scatterStrength: parseFloat(byId('ppVolScatter').value),
-          heightFalloff: parseFloat(byId('ppVolFalloff').value),
-          lightColor: [1.0, 0.88, 0.65]
-        });
-      } else {
-        app.volumetricPass.enabled = true;
-        app.bloomPass?._invalidateSceneBindGroups?.(app.volumetricPass.compositeOutputTexView);
-      }
-      const volToggle = byId('ppVolumetricEnabled');
-      if(volToggle && !volToggle.checked) volToggle.checked = true;
+    // Atmosphere & Volumetric passes (Fog / Clouds / Texture Projection)
+    this._volMode = 'texproj';
+    this._cachedVolFog = null;
+    this._cachedVolClouds = null;
+    this._cachedVolTexProj = null;
+    this._projTexCache = new Map();
+
+    const syncVolSubPanels = (mode) => {
+      const setShow = (id, on) => {
+        const el = byId(id);
+        if(el) el.style.display = on ? 'flex' : 'none';
+      };
+      setShow('ppVolSubFog', mode === 'fog');
+      setShow('ppVolSubClouds', mode === 'clouds');
+      setShow('ppVolSubTexProj', mode === 'texproj');
+    };
+    this._syncVolSubPanels = syncVolSubPanels;
+
+    const getOrLoadProjTex = async (url) => {
+      if(this._projTexCache.has(url)) return this._projTexCache.get(url);
+      const view = await loadTextureView(app.device, url);
+      this._projTexCache.set(url, view);
+      return view;
     };
 
-    byId('ppVolumetricEnabled')?.addEventListener('change', (e) => {
-      if(e.target.checked) {
-        ensureVolumetric();
-      } else if(app.volumetricPass) {
-        app.volumetricPass.enabled = false;
+    const applyTexProjTexture = async (url) => {
+      if(!this._cachedVolTexProj || !url) return;
+      try {
+        const view = await getOrLoadProjTex(url);
+        const light = app.lightContainer?.[0];
+        light?.update?.();
+        this._cachedVolTexProj.setProjectionTexture(view, light?.viewProjMatrix);
+      } catch(err) {
+        console.warn('Projection texture load failed:', err?.message || err);
+      }
+    };
+
+    const applyVolMode = (mode) => {
+      this._volMode = mode;
+      if(byId('ppVolMode')) byId('ppVolMode').value = mode;
+      syncVolSubPanels(mode);
+
+      if(mode === 'off') {
+        if(app.volumetricPass) app.volumetricPass.enabled = false;
         app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+        return;
+      }
+
+      this._ensureBloom();
+      if(byId('ppBloomEnabled')) byId('ppBloomEnabled').checked = true;
+
+      if(mode === 'fog') {
+        if(!this._cachedVolFog) {
+          if(app.volumetricPass) app.volumetricPass.enabled = false;
+          app.activateVolumetricEffect({
+            density: parseFloat(byId('ppVolDensity').value),
+            steps: parseInt(byId('ppVolSteps').value, 10),
+            scatterStrength: parseFloat(byId('ppVolScatter').value),
+            heightFalloff: parseFloat(byId('ppVolFalloff').value),
+            lightColor: [1.0, 0.88, 0.65]
+          });
+          this._cachedVolFog = app.volumetricPass;
+        } else {
+          if(app.volumetricPass) app.volumetricPass.enabled = false;
+          app.volumetricPass = this._cachedVolFog;
+          app.volumetricPass.enabled = true;
+          app.bloomPass?._invalidateSceneBindGroups?.(this._cachedVolFog.compositeOutputTexView);
+        }
+      } else if(mode === 'clouds') {
+        if(!this._cachedVolClouds) {
+          if(app.volumetricPass) app.volumetricPass.enabled = false;
+          const base = parseFloat(byId('ppCloudBase').value);
+          const top = Math.max(base + 4, parseFloat(byId('ppCloudTop').value));
+          app.activateVolumetricClouds({
+            qualityScale: isMobile() ? 0.28 : 0.35,
+            coverage: parseFloat(byId('ppCloudCoverage').value),
+            cloudBase: base,
+            cloudTop: top,
+            noiseScale: parseFloat(byId('ppCloudNoise').value),
+            windSpeed: parseFloat(byId('ppCloudWind').value),
+            steps: parseInt(byId('ppCloudSteps').value, 10),
+            scatterStrength: parseFloat(byId('ppCloudScatter').value)
+          });
+          this._cachedVolClouds = app.volumetricPass;
+          this._cachedVolClouds?.setDensity?.(parseFloat(byId('ppCloudDensity').value));
+        } else {
+          if(app.volumetricPass) app.volumetricPass.enabled = false;
+          app.volumetricPass = this._cachedVolClouds;
+          app.volumetricPass.enabled = true;
+          app.bloomPass?._invalidateSceneBindGroups?.(this._cachedVolClouds.getOutputView());
+        }
+      } else if(mode === 'texproj') {
+        if(!this._cachedVolTexProj) {
+          if(app.volumetricPass) app.volumetricPass.enabled = false;
+          app.activateVolumetricTexProj({
+            qualityScale: isMobile() ? 0.45 : 0.75,
+            density: parseFloat(byId('ppTpDensity').value),
+            steps: parseInt(byId('ppTpSteps').value, 10),
+            scatterStrength: parseFloat(byId('ppTpScatter').value),
+            heightFalloff: parseFloat(byId('ppTpFalloff').value),
+            range: parseFloat(byId('ppTpRange').value),
+            temporalBlend: parseFloat(byId('ppTpTemporalBlend').value),
+            useTemporalReprojection: Boolean(byId('ppTpTemporal')?.checked ?? true),
+            useTextureProjection: true,
+            textureProjectionIntensity: parseFloat(byId('ppTpIntensity').value),
+            projectionMode: parseInt(byId('ppTpMode').value, 10),
+            lightColor: [1.0, 0.85, 0.62]
+          });
+          this._cachedVolTexProj = app.volumetricPass;
+          applyTexProjTexture(byId('ppTpTex')?.value || './res/textures/shooter/hang3d.png');
+        } else {
+          if(app.volumetricPass) app.volumetricPass.enabled = false;
+          app.volumetricPass = this._cachedVolTexProj;
+          app.volumetricPass.enabled = true;
+          app.bloomPass?._invalidateSceneBindGroups?.(this._cachedVolTexProj.compositeOutputTexView);
+        }
+      }
+    };
+
+    byId('ppVolMode')?.addEventListener('change', (e) => applyVolMode(e.target.value));
+
+    // Fog sliders
+    this._bindSlider('ppVolDensity', (v) => {applyVolMode('fog'); this._cachedVolFog?.setDensity?.(v);});
+    this._bindSlider('ppVolScatter', (v) => {applyVolMode('fog'); this._cachedVolFog?.setScatterStrength?.(v);});
+    this._bindSlider('ppVolFalloff', (v) => {applyVolMode('fog'); this._cachedVolFog?.setHeightFalloff?.(v);});
+    this._bindSlider('ppVolSteps', (v) => {applyVolMode('fog'); this._cachedVolFog?.setSteps?.(v);});
+
+    // Clouds sliders
+    const syncCloudLayer = () => {
+      const base = parseFloat(byId('ppCloudBase').value);
+      const top = Math.max(base + 4, parseFloat(byId('ppCloudTop').value));
+      this._cachedVolClouds?.setCloudLayer?.(base, top);
+    };
+    this._bindSlider('ppCloudCoverage', (v) => {applyVolMode('clouds'); this._cachedVolClouds?.setCoverage?.(v);});
+    this._bindSlider('ppCloudDensity', (v) => {applyVolMode('clouds'); this._cachedVolClouds?.setDensity?.(v);});
+    this._bindSlider('ppCloudBase', () => {applyVolMode('clouds'); syncCloudLayer();});
+    this._bindSlider('ppCloudTop', () => {applyVolMode('clouds'); syncCloudLayer();});
+    this._bindSlider('ppCloudNoise', (v) => {applyVolMode('clouds'); this._cachedVolClouds?.setNoiseScale?.(v);});
+    this._bindSlider('ppCloudWind', (v) => {applyVolMode('clouds'); this._cachedVolClouds?.setWindSpeed?.(v);});
+    this._bindSlider('ppCloudScatter', (v) => {applyVolMode('clouds'); this._cachedVolClouds?.setScattering?.(v);});
+    this._bindSlider('ppCloudSteps', (v) => {applyVolMode('clouds'); this._cachedVolClouds?.setSteps?.(v);});
+
+    // Volumetric Texture Projection controls
+    byId('ppTpTex')?.addEventListener('change', (e) => {
+      applyVolMode('texproj');
+      applyTexProjTexture(e.target.value);
+    });
+    byId('ppTpMode')?.addEventListener('change', (e) => {
+      applyVolMode('texproj');
+      if(this._cachedVolTexProj?.params) {
+        this._cachedVolTexProj.params.projectionMode = parseInt(e.target.value, 10);
+        this._cachedVolTexProj._updateParams?.();
       }
     });
-    this._bindSlider('ppVolDensity', (v) => {ensureVolumetric(); app.volumetricPass?.setDensity?.(v);});
-    this._bindSlider('ppVolScatter', (v) => {ensureVolumetric(); app.volumetricPass?.setScatterStrength?.(v);});
-    this._bindSlider('ppVolFalloff', (v) => {ensureVolumetric(); app.volumetricPass?.setHeightFalloff?.(v);});
-    this._bindSlider('ppVolSteps', (v) => {ensureVolumetric(); app.volumetricPass?.setSteps?.(v);});
+    byId('ppTpTemporal')?.addEventListener('change', (e) => {
+      applyVolMode('texproj');
+      this._cachedVolTexProj?.setTemporal?.(e.target.checked);
+    });
+    this._bindSlider('ppTpIntensity', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setTextureProjectionIntensity?.(v);});
+    this._bindSlider('ppTpDensity', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setDensity?.(v);});
+    this._bindSlider('ppTpScatter', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setScatterStrength?.(v);});
+    this._bindSlider('ppTpFalloff', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setHeightFalloff?.(v);});
+    this._bindSlider('ppTpRange', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setRange?.(v);});
+    this._bindSlider('ppTpSteps', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setSteps?.(v);});
+    this._bindSlider('ppTpTemporalBlend', (v) => {applyVolMode('texproj'); this._cachedVolTexProj?.setTemporalBlend?.(v);});
+
+    this.refreshVolTexProjMatrix = () => {
+      const light = app.lightContainer?.[0];
+      if(this._cachedVolTexProj && light?.viewProjMatrix) {
+        light.update?.();
+        this._cachedVolTexProj.setProjectionMatrix(light.viewProjMatrix);
+      }
+    };
+
+    // Enable Texture Projection as the default volumetric setup on launch
+    applyVolMode('texproj');
 
     // Sun Flare / Lens
     const ensureSunFlare = () => {
@@ -736,15 +942,44 @@ export class hang3dUI {
       this._setSliderValue('ppMBSamples', 12);
       this._setSliderValue('ppMBMax', 0.03);
 
-      if(app.volumetricPass) {
-        app.volumetricPass.enabled = false;
-        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
-      }
-      byId('ppVolumetricEnabled').checked = false;
       this._setSliderValue('ppVolDensity', 0.03);
       this._setSliderValue('ppVolScatter', 1.2);
       this._setSliderValue('ppVolFalloff', 0.08);
-      this._setSliderValue('ppVolSteps', 32);
+      this._setSliderValue('ppVolSteps', isMobile() ? 16 : 32);
+      this._setSliderValue('ppCloudCoverage', 0.58);
+      this._setSliderValue('ppCloudDensity', 0.03);
+      this._setSliderValue('ppCloudBase', 24);
+      this._setSliderValue('ppCloudTop', 58);
+      this._setSliderValue('ppCloudNoise', 0.035);
+      this._setSliderValue('ppCloudWind', 0.8);
+      this._setSliderValue('ppCloudScatter', 1.2);
+      this._setSliderValue('ppCloudSteps', isMobile() ? 16 : 24);
+      if(byId('ppTpTex')) byId('ppTpTex').value = './res/textures/shooter/hang3d.png';
+      if(byId('ppTpMode')) byId('ppTpMode').value = '1';
+      if(byId('ppTpTemporal')) byId('ppTpTemporal').checked = true;
+      this._setSliderValue('ppTpIntensity', 1.35);
+      this._setSliderValue('ppTpDensity', 0.045);
+      this._setSliderValue('ppTpScatter', 1.3);
+      this._setSliderValue('ppTpFalloff', 0.08);
+      this._setSliderValue('ppTpRange', 95);
+      this._setSliderValue('ppTpSteps', isMobile() ? 16 : 28);
+      this._setSliderValue('ppTpTemporalBlend', 0.75);
+      applyVolMode('texproj');
+      if(this._cachedVolTexProj) {
+        this._cachedVolTexProj.setTextureProjectionIntensity?.(1.35);
+        this._cachedVolTexProj.setDensity?.(0.045);
+        this._cachedVolTexProj.setScatterStrength?.(1.3);
+        this._cachedVolTexProj.setHeightFalloff?.(0.08);
+        this._cachedVolTexProj.setRange?.(95);
+        this._cachedVolTexProj.setSteps?.(isMobile() ? 16 : 28);
+        this._cachedVolTexProj.setTemporal?.(true);
+        this._cachedVolTexProj.setTemporalBlend?.(0.75);
+        if(this._cachedVolTexProj.params) {
+          this._cachedVolTexProj.params.projectionMode = 1;
+          this._cachedVolTexProj._updateParams?.();
+        }
+        applyTexProjTexture('./res/textures/shooter/hang3d.png');
+      }
 
       if(app.sunFlarePass) app.sunFlarePass.enabled = false;
       byId('ppSunFlareEnabled').checked = false;
@@ -762,7 +997,9 @@ export class hang3dUI {
     if(byId('ppGradeEnabled')) byId('ppGradeEnabled').checked = Boolean(app.gradePass?.enabled);
     if(byId('ppFXAAEnabled')) byId('ppFXAAEnabled').checked = Boolean(app.fxaaPass?.enabled);
     if(byId('ppMotionBlurEnabled')) byId('ppMotionBlurEnabled').checked = Boolean(app.motionBlurPass?.enabled);
-    if(byId('ppVolumetricEnabled')) byId('ppVolumetricEnabled').checked = Boolean(app.volumetricPass?.enabled);
+    const activeMode = app.volumetricPass?.enabled ? (this._volMode || 'off') : 'off';
+    if(byId('ppVolMode')) byId('ppVolMode').value = activeMode;
+    this._syncVolSubPanels?.(activeMode);
     if(byId('ppSunFlareEnabled')) byId('ppSunFlareEnabled').checked = Boolean(app.sunFlarePass?.enabled);
   }
 }

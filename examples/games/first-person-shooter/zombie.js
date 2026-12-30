@@ -50,22 +50,22 @@ const ARCHETYPE_CONFIG = {
     yOffset: 0.05
   },
   "mutant": {
-    hp: 45,
-    speed: 0.063, // Player 0.066 is ~5% faster (0.066 / 0.063 = 1.048)
-    stepDistance: 0.36,
-    touchRadius: 1.75,
-    touchDamage: 20,
-    attackDamage: 34,
-    attackCooldownTicks: 34,
-    attackRange: 2.25,
-    detectFront: 34,
-    detectBack: 14,
-    scale: [1.05, 1.05, 1.05],
-    hitboxScale: {xDiv: 2.8, yMul: 1.8, zDiv: 2.8},
-    headScale: {xDiv: 3.2, yMul: 2.1, zDiv: 3.2},
-    animSpeedBase: 320,
-    collisionRadius: 0.85,
-    maxStepUp: 0.7,
+    hp: 120,
+    speed: 0.068, // Relentless boss slightly faster than player (0.066)
+    stepDistance: 0.40,
+    touchRadius: 1.85,
+    touchDamage: 28,
+    attackDamage: 46,
+    attackCooldownTicks: 28,
+    attackRange: 2.35,
+    detectFront: 42,
+    detectBack: 20,
+    scale: [1.15, 1.15, 1.15],
+    hitboxScale: {xDiv: 2.7, yMul: 1.85, zDiv: 2.7},
+    headScale: {xDiv: 3.1, yMul: 2.15, zDiv: 3.1},
+    animSpeedBase: 1180, // ~0.85x natural clip speed (1000 = 1x; 320 was >3x too fast)
+    collisionRadius: 0.9,
+    maxStepUp: 0.75,
     yOffset: 0.1
   }
 };
@@ -147,6 +147,16 @@ export class Zombi {
   _deadAnimDurationSec = 2.4;
   _deadStartedAtMs = 0;
   _deadHoldActive = false;
+  // Intelligent Mutant combat state (jump + projectile dodge + flank weave)
+  _jumpOffsetY = 0;
+  _jumpVel = 0;
+  _jumpCooldownTicks = 60;
+  _dodgeTicksLeft = 0;
+  _dodgeCooldownTicks = 0;
+  _dodgeDirX = 0;
+  _dodgeDirZ = 0;
+  _strafeSign = 1;
+  _strafeFlipTicks = 55;
 
   cam = app.getCamera();
 
@@ -429,6 +439,13 @@ export class Zombi {
     this.exposeDamage = false;
     this._attackCooldownLeft = 0;
     this._deadHoldActive = false;
+    this._jumpOffsetY = 0;
+    this._jumpVel = 0;
+    this._jumpCooldownTicks = 60;
+    this._dodgeTicksLeft = 0;
+    this._dodgeCooldownTicks = 0;
+    this._strafeSign = Math.random() < 0.5 ? -1 : 1;
+    this._strafeFlipTicks = randomIntFromTo(45, 95);
     this._currentAnimKey = null;
     this.setIdle();
     this._setCollisionEnabled(true);
@@ -649,8 +666,79 @@ export class Zombi {
     return fakePos;
   }
 
+  _findIncomingProjectile(zp) {
+    const projs = app.projectileSystem?._projectiles;
+    if(!projs?.length) return null;
+    for(let i = 0;i < projs.length;i++) {
+      const p = projs[i];
+      if(!p?.obj?.position || !p.dir) continue;
+      const pp = vecOf(p.obj.position);
+      const tx = zp.x - pp.x;
+      const tz = zp.z - pp.z;
+      const dist = Math.hypot(tx, tz);
+      if(dist < 0.5 || dist > 22) continue;
+      const dLen = Math.hypot(p.dir.x, p.dir.z) || 1;
+      const dx = p.dir.x / dLen;
+      const dz = p.dir.z / dLen;
+      const forwardDot = (tx * dx + tz * dz) / dist;
+      if(forwardDot < 0.78) continue;
+      const projAlong = tx * dx + tz * dz;
+      const missDist = Math.abs(tx * (-dz) + tz * dx);
+      if(projAlong > 0 && missDist < 2.6) {
+        return {dx, dz, dist, missDist};
+      }
+    }
+    return null;
+  }
+
+  _tryStartMutantJump(power = 0.24) {
+    if(this._jumpOffsetY > 0.02 || this._jumpCooldownTicks > 0) return false;
+    this._jumpVel = power;
+    this._jumpCooldownTicks = randomIntFromTo(90, 165);
+    return true;
+  }
+
+  _startMutantDodge(dirX, dirZ, zp, withJump = false) {
+    // Pick the clearer perpendicular side so the mutant never dodges straight into a wall
+    const leftX = -dirZ, leftZ = dirX;
+    const rightX = dirZ, rightZ = -dirX;
+    const probeDist = 2.1;
+    const resL = this.resolveStaticCollisionXZ(zp.x + leftX * probeDist, zp.y - this._jumpOffsetY, zp.z + leftZ * probeDist, this.aiConfig.collisionRadius);
+    const resR = this.resolveStaticCollisionXZ(zp.x + rightX * probeDist, zp.y - this._jumpOffsetY, zp.z + rightZ * probeDist, this.aiConfig.collisionRadius);
+    const clearL = Math.hypot(resL.x - zp.x, resL.z - zp.z);
+    const clearR = Math.hypot(resR.x - zp.x, resR.z - zp.z);
+    const useLeft = clearL > clearR + 0.15 ? true : (clearR > clearL + 0.15 ? false : Math.random() < 0.5);
+    this._dodgeDirX = useLeft ? leftX : rightX;
+    this._dodgeDirZ = useLeft ? leftZ : rightZ;
+    this._dodgeTicksLeft = randomIntFromTo(11, 17);
+    this._dodgeCooldownTicks = randomIntFromTo(48, 82);
+    this._strafeSign = useLeft ? 1 : -1;
+    if(withJump) {
+      this._tryStartMutantJump(0.25);
+    }
+  }
+
+  _updateMutantAirborne(zombiePos) {
+    if(this._jumpCooldownTicks > 0) this._jumpCooldownTicks--;
+    if(this._dodgeCooldownTicks > 0) this._dodgeCooldownTicks--;
+    if(this._jumpOffsetY > 0 || this._jumpVel !== 0) {
+      const prevOffset = this._jumpOffsetY;
+      this._jumpOffsetY += this._jumpVel;
+      this._jumpVel -= 0.021;
+      if(this._jumpOffsetY <= 0) {
+        this._jumpOffsetY = 0;
+        this._jumpVel = 0;
+      }
+      const deltaY = this._jumpOffsetY - prevOffset;
+      if(deltaY !== 0) {
+        zombiePos.setPosition(zombiePos.x, zombiePos.y + deltaY, zombiePos.z);
+      }
+    }
+  }
+
   moveTowardPlayer(zombiePos, rotYDeg, playerPos) {
     const zp = vecOf(zombiePos);
+    const groundY = zp.y - this._jumpOffsetY;
     const dx = playerPos.x - zp.x;
     const dz = playerPos.z - zp.z;
     const dist = Math.sqrt(dx * dx + dz * dz);
@@ -659,23 +747,77 @@ export class Zombi {
     const nx = dx / dist;
     const nz = dz / dist;
     const targetAngleY = (Math.atan2(nx, nz) * RAD2DEG + 360) % 360;
-    const newRotY = this.rotateStep(rotYDeg || 0, targetAngleY, this.aiConfig.rotationStepDeg);
+    const isMutant = this.archetype === 'mutant';
+    const turnStep = isMutant ? Math.max(this.aiConfig.rotationStepDeg, 52) : this.aiConfig.rotationStepDeg;
+    const newRotY = this.rotateStep(rotYDeg || 0, targetAngleY, turnStep);
 
-    const step = Math.min(this.aiConfig.stepDistance, Math.max(0, dist - this.aiConfig.attackRange));
+    let moveX = nx;
+    let moveZ = nz;
+    let step = Math.min(this.aiConfig.stepDistance, Math.max(0, dist - this.aiConfig.attackRange));
+
+    if(isMutant) {
+      // 1. Detect incoming projectiles and dodge sideways (often with a leap!)
+      const threat = this._findIncomingProjectile(zp);
+      if(threat && this._dodgeCooldownTicks <= 0 && this._dodgeTicksLeft <= 0) {
+        this._startMutantDodge(threat.dx, threat.dz, zp, Math.random() < 0.65);
+      } else if(this._dodgeCooldownTicks <= 0 && this._dodgeTicksLeft <= 0 && dist > 4.5 && dist < 22) {
+        // 2. React to player aiming straight at the mutant before the shot lands
+        const cam = app.getCamera();
+        if(cam?.back) {
+          const fx = -cam.back[0], fz = -cam.back[2];
+          const fLen = Math.hypot(fx, fz) || 1;
+          const aimDot = ((-nx) * (fx / fLen)) + ((-nz) * (fz / fLen));
+          if(aimDot > 0.965 && Math.random() < 0.08) {
+            this._startMutantDodge(nx, nz, zp, Math.random() < 0.55);
+          }
+        }
+      }
+
+      // 3. Execute active dodge dash
+      if(this._dodgeTicksLeft > 0) {
+        this._dodgeTicksLeft--;
+        moveX = this._dodgeDirX * 0.92 + nx * 0.25;
+        moveZ = this._dodgeDirZ * 0.92 + nz * 0.25;
+        const mLen = Math.hypot(moveX, moveZ) || 1;
+        moveX /= mLen;
+        moveZ /= mLen;
+        step = this.aiConfig.stepDistance * 1.48;
+      } else {
+        // 4. Smart flanking weave at mid-range + periodic gap-closing jump
+        if(--this._strafeFlipTicks <= 0) {
+          this._strafeSign = -this._strafeSign;
+          this._strafeFlipTicks = randomIntFromTo(40, 85);
+        }
+        if(dist > 4.2 && dist < 17) {
+          const strafeWeight = 0.42 * this._strafeSign;
+          const sx = -nz * strafeWeight;
+          const sz = nx * strafeWeight;
+          moveX = nx + sx;
+          moveZ = nz + sz;
+          const mLen = Math.hypot(moveX, moveZ) || 1;
+          moveX /= mLen;
+          moveZ /= mLen;
+        }
+        if(dist > 6 && dist < 19 && Math.random() < 0.015) {
+          this._tryStartMutantJump(0.24);
+        }
+      }
+    }
+
     if(step > 0) {
-      const rawX = zp.x + nx * step;
-      const rawZ = zp.z + nz * step;
-      const resolved = this.resolveStaticCollisionXZ(rawX, zp.y, rawZ, this.aiConfig.collisionRadius);
+      const rawX = zp.x + moveX * step;
+      const rawZ = zp.z + moveZ * step;
+      const resolved = this.resolveStaticCollisionXZ(rawX, groundY, rawZ, this.aiConfig.collisionRadius);
       // Smoothly clamp vertical climb per update step so zombies walk UP/DOWN stairs gracefully
-      const dy = resolved.y - zp.y;
-      const clampedY = zp.y + Math.max(-0.45, Math.min(0.45, dy));
-      zombiePos.translateByXYZ(resolved.x, clampedY, resolved.z);
+      const dy = resolved.y - groundY;
+      const clampedGroundY = groundY + Math.max(-0.45, Math.min(0.45, dy));
+      zombiePos.translateByXYZ(resolved.x, clampedGroundY + this._jumpOffsetY, resolved.z);
     }
     return newRotY;
   }
 
   _applyDamageToLocal(amount) {
-    if(app.player?.isDead) return;
+    if(app.player?.isDead || app.player?.immune) return;
     app.matrixSounds.play('zombie2');
     app.player.takeDamage(amount);
     app.energy?.setValue(app.player.energy);
@@ -754,6 +896,9 @@ export class Zombi {
     }
 
     const head = this.zombie_bodies[0];
+    if(this.archetype === 'mutant' && this.isAuthority()) {
+      this._updateMutantAirborne(head.position);
+    }
 
     // Always punish local player contact directly (even on non-host peers) so nobody can phase through unscathed
     const touchingLocal = this._checkLocalContactPunishment(head);

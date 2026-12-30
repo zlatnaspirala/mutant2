@@ -2788,6 +2788,31 @@ var FullscreenManager = class {
     );
   }
 };
+async function loadTextureView(device2, url) {
+  let bmp;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    bmp = await createImageBitmap(await res.blob());
+  } catch (err) {
+    console.warn(`Failed to decode texture from ${url}, using fallback:`, err);
+    const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(64, 64) : document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#4a5568";
+    ctx.fillRect(0, 0, 64, 64);
+    bmp = await createImageBitmap(cv);
+  }
+  const tex = device2.createTexture({
+    size: [bmp.width, bmp.height],
+    format: "rgba8unorm",
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT
+    // required by copyExternalImageToTexture
+  });
+  device2.queue.copyExternalImageToTexture({ source: bmp }, { texture: tex }, [bmp.width, bmp.height]);
+  return tex.createView();
+}
 
 // src/me-config.js
 window.urlQ = urlQuery;
@@ -3721,7 +3746,8 @@ var FirstPersonCamera = class _FirstPersonCamera {
     this._recalculateViewVP();
     if (isMobile() === true && options2.isActive === "init active cam") {
       MobileDOM.createWASD(this, {
-        margin: 50,
+        marginR: 16,
+        marginB: 16,
         forMobileJoystick: true,
         color: "red"
       });
@@ -4619,8 +4645,8 @@ var MobileDOM = {
   eventCancel: null,
   createWASD(camera, options2 = {}) {
     const size2 = options2.size ?? 60;
-    const marginR = options2.marginR ?? 0;
-    const marginB = options2.marginB ?? 0;
+    const marginR = options2.marginR ?? options2.margin ?? 0;
+    const marginB = options2.marginB ?? options2.margin ?? 0;
     const opacity = options2.opacity ?? 0.35;
     const color = options2.color ?? "#ffffff";
     const forMobileJoystick = options2.forMobileJoystick ?? false;
@@ -4760,7 +4786,8 @@ var MobileDOM = {
     const opacity = options2.opacity ?? 0.35;
     const image = options2.image ?? null;
     const setID = options2.id ?? null;
-    const fontSize = options2.fontSize ?? `${size2 * 0.25}px`;
+    const toPx = (v) => typeof v === "number" ? `${v}px` : String(v);
+    const fontSize = options2.fontSize !== void 0 ? toPx(options2.fontSize) : `${size2 * 0.25}px`;
     const borderRadius = options2.borderRadius ?? "50%";
     const btn = document.createElement("div");
     if (setID !== null) {
@@ -4770,8 +4797,8 @@ var MobileDOM = {
       position: "fixed",
       bottom: `${bottom}%`,
       left: `${left2}%`,
-      width: `${width}px`,
-      height: `${height}px`,
+      width: toPx(width),
+      height: toPx(height),
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
@@ -48153,11 +48180,10 @@ var ProjectileSystem = class {
       }
       setTimeout(() => this._despawn(name2), 100);
     };
-    this.pArg.name = name2;
-    this.pArg.obj = obj2;
-    this.pArg.dir = dir;
-    this._projectiles.push(this.pArg);
-    return { name: name2, obj: obj2, dir };
+    const projEntry = { name: name2, obj: obj2, dir };
+    this.pArg = projEntry;
+    this._projectiles.push(projEntry);
+    return projEntry;
   }
   _dirToEuler(dir, worldUp = { x: 0, y: 1, z: 0 }) {
     const dlen = Math.hypot(dir.x, dir.y, dir.z) || 1;
@@ -48288,19 +48314,19 @@ var sliderHTML = (id2, label, min2, max2, step, value) => `
   </div>
 `;
 var settingsBox = `
-<div style="display:flex;flex-direction:column;gap:14px;padding:18px 20px 36px 20px;box-sizing:border-box;position:relative;">
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
-    <span class="fancy-title" style="font-size:22px;width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
-    <div style="display:flex;gap:8px;">
-      <button id="resetPostFXBtn" class="btn" type="button" style="padding:8px 14px;">Reset FX</button>
-      <button id="resetFiltersBtn" class="btn" type="button" style="padding:8px 14px;">Reset Filters</button>
-      <button class="btn" type="button" style="padding:8px 14px;" onclick="document.getElementById('messageBox').style.display = 'none'">
+<div style="display:flex;flex-direction:column;gap:12px;padding:${isMobile() ? "12px 12px 32px 12px" : "18px 20px 36px 20px"};box-sizing:border-box;position:relative;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
+    <span class="fancy-title" style="font-size:${isMobile() ? "17px" : "22px"};width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="resetPostFXBtn" class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};">Reset FX</button>
+      <button id="resetFiltersBtn" class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};">Reset Filters</button>
+      <button class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};" onclick="document.getElementById('messageBox').style.display = 'none'">
         <span data-label="hide">Hide</span>
       </button>
     </div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 240px), 1fr));gap:10px;">
 
     <!-- Scene general -->
     <div style="${sectionStyle}">
@@ -48373,14 +48399,69 @@ var settingsBox = `
       ${sliderHTML("ppMBMax", "Max Blur", 5e-3, 0.08, 5e-3, 0.03)}
     </div>
 
-    <!-- Volumetric Fog -->
+    <!-- Atmosphere & Volumetric (Fog / Clouds / Texture Projection) -->
     <div style="${sectionStyle}">
-      <div style="${headingStyle}">Volumetric Fog</div>
-      ${toggleHTML("ppVolumetricEnabled", "Enable Fog", false)}
-      ${sliderHTML("ppVolDensity", "Density", 5e-3, 0.12, 5e-3, 0.03)}
-      ${sliderHTML("ppVolScatter", "Scatter", 0.1, 3, 0.1, 1.2)}
-      ${sliderHTML("ppVolFalloff", "Height Falloff", 0.01, 0.5, 0.01, 0.08)}
-      ${sliderHTML("ppVolSteps", "Steps", 8, 48, 4, 32)}
+      <div style="${headingStyle}">Volumetric &amp; Clouds</div>
+      <div style="${rowStyle}">
+        <span>Mode</span>
+        <select id="ppVolMode" style="font-size:12px;padding:4px 8px;">
+          <option value="off">Off</option>
+          <option value="fog">Volumetric Fog</option>
+          <option value="clouds">Volumetric Clouds</option>
+          <option value="texproj" selected>Texture Projection</option>
+        </select>
+      </div>
+
+      <!-- Fog sub-panel -->
+      <div id="ppVolSubFog" style="display:none;flex-direction:column;gap:8px;">
+        ${sliderHTML("ppVolDensity", "Density", 5e-3, 0.12, 5e-3, 0.03)}
+        ${sliderHTML("ppVolScatter", "Scatter", 0.1, 3, 0.1, 1.2)}
+        ${sliderHTML("ppVolFalloff", "Height Falloff", 0.01, 0.5, 0.01, 0.08)}
+        ${sliderHTML("ppVolSteps", "Steps", 8, 48, 4, isMobile() ? 16 : 32)}
+      </div>
+
+      <!-- Clouds sub-panel -->
+      <div id="ppVolSubClouds" style="display:none;flex-direction:column;gap:8px;">
+        ${sliderHTML("ppCloudCoverage", "Coverage", 0.05, 0.95, 0.02, 0.58)}
+        ${sliderHTML("ppCloudDensity", "Density", 5e-3, 0.15, 5e-3, 0.03)}
+        ${sliderHTML("ppCloudBase", "Cloud Base", 2, 80, 2, 24)}
+        ${sliderHTML("ppCloudTop", "Cloud Top", 12, 160, 2, 58)}
+        ${sliderHTML("ppCloudNoise", "Noise Scale", 5e-3, 0.1, 5e-3, 0.035)}
+        ${sliderHTML("ppCloudWind", "Wind Speed", 0, 4, 0.1, 0.8)}
+        ${sliderHTML("ppCloudScatter", "Scatter", 0.1, 3, 0.1, 1.2)}
+        ${sliderHTML("ppCloudSteps", "Steps", 8, 48, 4, isMobile() ? 16 : 24)}
+      </div>
+
+      <!-- Volumetric Texture Projection sub-panel -->
+      <div id="ppVolSubTexProj" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="${rowStyle}">
+          <span>Texture</span>
+          <select id="ppTpTex" style="font-size:12px;padding:4px 8px;max-width:58%;">
+            <option value="./res/textures/shooter/hang3d.png">Hang3D Logo</option>
+            <option value="./res/textures/shooter/metal-block.webp">Metal Block</option>
+            <option value="./res/textures/shooter/metal-block-brown.webp">Metal Brown</option>
+            <option value="./res/textures/shooter/decal.webp">Decal</option>
+          </select>
+        </div>
+        <div style="${rowStyle}">
+          <span>FX Mode</span>
+          <select id="ppTpMode" style="font-size:12px;padding:4px 8px;max-width:58%;">
+            <option value="0">Static</option>
+            <option value="1" selected>Spinning Gobo</option>
+            <option value="2">Scrolling Clouds</option>
+            <option value="3">Pulse / Flicker</option>
+            <option value="4">Chromatic Split</option>
+          </select>
+        </div>
+        ${sliderHTML("ppTpIntensity", "Intensity", 0, 2, 0.05, 1.35)}
+        ${sliderHTML("ppTpDensity", "Density", 5e-3, 0.12, 5e-3, 0.045)}
+        ${sliderHTML("ppTpScatter", "Scatter", 0.1, 3, 0.1, 1.3)}
+        ${sliderHTML("ppTpFalloff", "Height Falloff", 0.01, 0.5, 0.01, 0.08)}
+        ${sliderHTML("ppTpRange", "Range", 15, 200, 5, 95)}
+        ${sliderHTML("ppTpSteps", "Steps", 8, 48, 4, isMobile() ? 16 : 28)}
+        ${toggleHTML("ppTpTemporal", "Temporal Reproj", true)}
+        ${sliderHTML("ppTpTemporalBlend", "Temporal Blend", 0, 1, 0.05, 0.75)}
+      </div>
     </div>
 
     <!-- Sun Flare / Lens -->
@@ -48475,16 +48556,20 @@ var hang3dUI = class {
     messageBox.classList.add("msg-box");
     Object.assign(messageBox.style, {
       display: "none",
-      zIndex: "10000",
+      position: "fixed",
+      zIndex: "10001",
       top: isMobile() ? "0" : "2%",
-      width: isMobile() ? "100%" : "86%",
-      maxWidth: "1120px",
-      height: isMobile() ? "100%" : "94%",
+      left: isMobile() ? "0" : "50%",
+      translate: isMobile() ? "none" : "-50%",
+      width: isMobile() ? "100vw" : "86%",
+      maxWidth: isMobile() ? "100vw" : "1120px",
+      height: isMobile() ? "100dvh" : "94%",
       padding: "0",
       overflowY: "auto",
       overflowX: "hidden",
       background: "rgba(0, 0, 0, 0.94)",
-      border: "2px solid #00ffff",
+      border: isMobile() ? "1px solid #00ffff" : "2px solid #00ffff",
+      borderRadius: isMobile() ? "0" : "6px",
       boxShadow: "0 0 24px rgba(0, 255, 255, 0.25)",
       boxSizing: "border-box"
     });
@@ -48494,13 +48579,14 @@ var hang3dUI = class {
     settings.id = "settings";
     Object.assign(settings.style, {
       position: "fixed",
-      top: `2%`,
-      right: `5%`,
-      fontSize: `11px`,
-      background: `rgba(0,0,0,1)`,
-      border: `2px solid rgba(255,255,255,1)`,
+      top: isMobile() ? "max(8px, env(safe-area-inset-top))" : "12px",
+      right: isMobile() ? "max(10px, env(safe-area-inset-right))" : "16px",
+      padding: isMobile() ? "8px 12px" : "10px 18px",
+      fontSize: isMobile() ? "10px" : "11px",
+      background: `rgba(0,0,0,0.92)`,
+      border: `2px solid rgba(255,255,255,0.95)`,
       borderRadius: `10px`,
-      zIndex: "9999",
+      zIndex: "10000",
       overflow: "hidden",
       cursor: "pointer"
     });
@@ -48658,9 +48744,11 @@ var hang3dUI = class {
       } else {
         if (app.volumetricPass?.enabled) {
           app.volumetricPass.enabled = false;
-          byId("ppVolumetricEnabled").checked = false;
           app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
         }
+        this._volMode = "off";
+        if (byId("ppVolMode")) byId("ppVolMode").value = "off";
+        this._syncVolSubPanels?.("off");
         if (app.bloomPass) app.bloomPass.enabled = false;
         this._ensurePresentBindGroup();
       }
@@ -48763,48 +48851,221 @@ var hang3dUI = class {
       ensureMotionBlur();
       app.motionBlurPass?.setMaxBlur?.(v);
     });
-    const ensureVolumetric = () => {
-      this._ensureBloom();
-      byId("ppBloomEnabled").checked = true;
-      if (!app.volumetricPass?.marchPipeline) {
-        app.activateVolumetricEffect({
-          density: parseFloat(byId("ppVolDensity").value),
-          steps: parseInt(byId("ppVolSteps").value, 10),
-          scatterStrength: parseFloat(byId("ppVolScatter").value),
-          heightFalloff: parseFloat(byId("ppVolFalloff").value),
-          lightColor: [1, 0.88, 0.65]
-        });
-      } else {
-        app.volumetricPass.enabled = true;
-        app.bloomPass?._invalidateSceneBindGroups?.(app.volumetricPass.compositeOutputTexView);
-      }
-      const volToggle = byId("ppVolumetricEnabled");
-      if (volToggle && !volToggle.checked) volToggle.checked = true;
+    this._volMode = "texproj";
+    this._cachedVolFog = null;
+    this._cachedVolClouds = null;
+    this._cachedVolTexProj = null;
+    this._projTexCache = /* @__PURE__ */ new Map();
+    const syncVolSubPanels = (mode) => {
+      const setShow = (id2, on) => {
+        const el2 = byId(id2);
+        if (el2) el2.style.display = on ? "flex" : "none";
+      };
+      setShow("ppVolSubFog", mode === "fog");
+      setShow("ppVolSubClouds", mode === "clouds");
+      setShow("ppVolSubTexProj", mode === "texproj");
     };
-    byId("ppVolumetricEnabled")?.addEventListener("change", (e) => {
-      if (e.target.checked) {
-        ensureVolumetric();
-      } else if (app.volumetricPass) {
-        app.volumetricPass.enabled = false;
-        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+    this._syncVolSubPanels = syncVolSubPanels;
+    const getOrLoadProjTex = async (url) => {
+      if (this._projTexCache.has(url)) return this._projTexCache.get(url);
+      const view = await loadTextureView(app.device, url);
+      this._projTexCache.set(url, view);
+      return view;
+    };
+    const applyTexProjTexture = async (url) => {
+      if (!this._cachedVolTexProj || !url) return;
+      try {
+        const view = await getOrLoadProjTex(url);
+        const light = app.lightContainer?.[0];
+        light?.update?.();
+        this._cachedVolTexProj.setProjectionTexture(view, light?.viewProjMatrix);
+      } catch (err) {
+        console.warn("Projection texture load failed:", err?.message || err);
       }
-    });
+    };
+    const applyVolMode = (mode) => {
+      this._volMode = mode;
+      if (byId("ppVolMode")) byId("ppVolMode").value = mode;
+      syncVolSubPanels(mode);
+      if (mode === "off") {
+        if (app.volumetricPass) app.volumetricPass.enabled = false;
+        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
+        return;
+      }
+      this._ensureBloom();
+      if (byId("ppBloomEnabled")) byId("ppBloomEnabled").checked = true;
+      if (mode === "fog") {
+        if (!this._cachedVolFog) {
+          if (app.volumetricPass) app.volumetricPass.enabled = false;
+          app.activateVolumetricEffect({
+            density: parseFloat(byId("ppVolDensity").value),
+            steps: parseInt(byId("ppVolSteps").value, 10),
+            scatterStrength: parseFloat(byId("ppVolScatter").value),
+            heightFalloff: parseFloat(byId("ppVolFalloff").value),
+            lightColor: [1, 0.88, 0.65]
+          });
+          this._cachedVolFog = app.volumetricPass;
+        } else {
+          if (app.volumetricPass) app.volumetricPass.enabled = false;
+          app.volumetricPass = this._cachedVolFog;
+          app.volumetricPass.enabled = true;
+          app.bloomPass?._invalidateSceneBindGroups?.(this._cachedVolFog.compositeOutputTexView);
+        }
+      } else if (mode === "clouds") {
+        if (!this._cachedVolClouds) {
+          if (app.volumetricPass) app.volumetricPass.enabled = false;
+          const base = parseFloat(byId("ppCloudBase").value);
+          const top = Math.max(base + 4, parseFloat(byId("ppCloudTop").value));
+          app.activateVolumetricClouds({
+            qualityScale: isMobile() ? 0.28 : 0.35,
+            coverage: parseFloat(byId("ppCloudCoverage").value),
+            cloudBase: base,
+            cloudTop: top,
+            noiseScale: parseFloat(byId("ppCloudNoise").value),
+            windSpeed: parseFloat(byId("ppCloudWind").value),
+            steps: parseInt(byId("ppCloudSteps").value, 10),
+            scatterStrength: parseFloat(byId("ppCloudScatter").value)
+          });
+          this._cachedVolClouds = app.volumetricPass;
+          this._cachedVolClouds?.setDensity?.(parseFloat(byId("ppCloudDensity").value));
+        } else {
+          if (app.volumetricPass) app.volumetricPass.enabled = false;
+          app.volumetricPass = this._cachedVolClouds;
+          app.volumetricPass.enabled = true;
+          app.bloomPass?._invalidateSceneBindGroups?.(this._cachedVolClouds.getOutputView());
+        }
+      } else if (mode === "texproj") {
+        if (!this._cachedVolTexProj) {
+          if (app.volumetricPass) app.volumetricPass.enabled = false;
+          app.activateVolumetricTexProj({
+            qualityScale: isMobile() ? 0.45 : 0.75,
+            density: parseFloat(byId("ppTpDensity").value),
+            steps: parseInt(byId("ppTpSteps").value, 10),
+            scatterStrength: parseFloat(byId("ppTpScatter").value),
+            heightFalloff: parseFloat(byId("ppTpFalloff").value),
+            range: parseFloat(byId("ppTpRange").value),
+            temporalBlend: parseFloat(byId("ppTpTemporalBlend").value),
+            useTemporalReprojection: Boolean(byId("ppTpTemporal")?.checked ?? true),
+            useTextureProjection: true,
+            textureProjectionIntensity: parseFloat(byId("ppTpIntensity").value),
+            projectionMode: parseInt(byId("ppTpMode").value, 10),
+            lightColor: [1, 0.85, 0.62]
+          });
+          this._cachedVolTexProj = app.volumetricPass;
+          applyTexProjTexture(byId("ppTpTex")?.value || "./res/textures/shooter/hang3d.png");
+        } else {
+          if (app.volumetricPass) app.volumetricPass.enabled = false;
+          app.volumetricPass = this._cachedVolTexProj;
+          app.volumetricPass.enabled = true;
+          app.bloomPass?._invalidateSceneBindGroups?.(this._cachedVolTexProj.compositeOutputTexView);
+        }
+      }
+    };
+    byId("ppVolMode")?.addEventListener("change", (e) => applyVolMode(e.target.value));
     this._bindSlider("ppVolDensity", (v) => {
-      ensureVolumetric();
-      app.volumetricPass?.setDensity?.(v);
+      applyVolMode("fog");
+      this._cachedVolFog?.setDensity?.(v);
     });
     this._bindSlider("ppVolScatter", (v) => {
-      ensureVolumetric();
-      app.volumetricPass?.setScatterStrength?.(v);
+      applyVolMode("fog");
+      this._cachedVolFog?.setScatterStrength?.(v);
     });
     this._bindSlider("ppVolFalloff", (v) => {
-      ensureVolumetric();
-      app.volumetricPass?.setHeightFalloff?.(v);
+      applyVolMode("fog");
+      this._cachedVolFog?.setHeightFalloff?.(v);
     });
     this._bindSlider("ppVolSteps", (v) => {
-      ensureVolumetric();
-      app.volumetricPass?.setSteps?.(v);
+      applyVolMode("fog");
+      this._cachedVolFog?.setSteps?.(v);
     });
+    const syncCloudLayer = () => {
+      const base = parseFloat(byId("ppCloudBase").value);
+      const top = Math.max(base + 4, parseFloat(byId("ppCloudTop").value));
+      this._cachedVolClouds?.setCloudLayer?.(base, top);
+    };
+    this._bindSlider("ppCloudCoverage", (v) => {
+      applyVolMode("clouds");
+      this._cachedVolClouds?.setCoverage?.(v);
+    });
+    this._bindSlider("ppCloudDensity", (v) => {
+      applyVolMode("clouds");
+      this._cachedVolClouds?.setDensity?.(v);
+    });
+    this._bindSlider("ppCloudBase", () => {
+      applyVolMode("clouds");
+      syncCloudLayer();
+    });
+    this._bindSlider("ppCloudTop", () => {
+      applyVolMode("clouds");
+      syncCloudLayer();
+    });
+    this._bindSlider("ppCloudNoise", (v) => {
+      applyVolMode("clouds");
+      this._cachedVolClouds?.setNoiseScale?.(v);
+    });
+    this._bindSlider("ppCloudWind", (v) => {
+      applyVolMode("clouds");
+      this._cachedVolClouds?.setWindSpeed?.(v);
+    });
+    this._bindSlider("ppCloudScatter", (v) => {
+      applyVolMode("clouds");
+      this._cachedVolClouds?.setScattering?.(v);
+    });
+    this._bindSlider("ppCloudSteps", (v) => {
+      applyVolMode("clouds");
+      this._cachedVolClouds?.setSteps?.(v);
+    });
+    byId("ppTpTex")?.addEventListener("change", (e) => {
+      applyVolMode("texproj");
+      applyTexProjTexture(e.target.value);
+    });
+    byId("ppTpMode")?.addEventListener("change", (e) => {
+      applyVolMode("texproj");
+      if (this._cachedVolTexProj?.params) {
+        this._cachedVolTexProj.params.projectionMode = parseInt(e.target.value, 10);
+        this._cachedVolTexProj._updateParams?.();
+      }
+    });
+    byId("ppTpTemporal")?.addEventListener("change", (e) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setTemporal?.(e.target.checked);
+    });
+    this._bindSlider("ppTpIntensity", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setTextureProjectionIntensity?.(v);
+    });
+    this._bindSlider("ppTpDensity", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setDensity?.(v);
+    });
+    this._bindSlider("ppTpScatter", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setScatterStrength?.(v);
+    });
+    this._bindSlider("ppTpFalloff", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setHeightFalloff?.(v);
+    });
+    this._bindSlider("ppTpRange", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setRange?.(v);
+    });
+    this._bindSlider("ppTpSteps", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setSteps?.(v);
+    });
+    this._bindSlider("ppTpTemporalBlend", (v) => {
+      applyVolMode("texproj");
+      this._cachedVolTexProj?.setTemporalBlend?.(v);
+    });
+    this.refreshVolTexProjMatrix = () => {
+      const light = app.lightContainer?.[0];
+      if (this._cachedVolTexProj && light?.viewProjMatrix) {
+        light.update?.();
+        this._cachedVolTexProj.setProjectionMatrix(light.viewProjMatrix);
+      }
+    };
+    applyVolMode("texproj");
     const ensureSunFlare = () => {
       if (!app.sunFlarePass?.flarePipeline) {
         app.activateSunFlare({ intensity: parseFloat(byId("ppFlareIntensity").value) });
@@ -48870,15 +49131,44 @@ var hang3dUI = class {
       this._setSliderValue("ppMBStrength", 0.6);
       this._setSliderValue("ppMBSamples", 12);
       this._setSliderValue("ppMBMax", 0.03);
-      if (app.volumetricPass) {
-        app.volumetricPass.enabled = false;
-        app.bloomPass?._invalidateSceneBindGroups?.(app.sceneTextureView);
-      }
-      byId("ppVolumetricEnabled").checked = false;
       this._setSliderValue("ppVolDensity", 0.03);
       this._setSliderValue("ppVolScatter", 1.2);
       this._setSliderValue("ppVolFalloff", 0.08);
-      this._setSliderValue("ppVolSteps", 32);
+      this._setSliderValue("ppVolSteps", isMobile() ? 16 : 32);
+      this._setSliderValue("ppCloudCoverage", 0.58);
+      this._setSliderValue("ppCloudDensity", 0.03);
+      this._setSliderValue("ppCloudBase", 24);
+      this._setSliderValue("ppCloudTop", 58);
+      this._setSliderValue("ppCloudNoise", 0.035);
+      this._setSliderValue("ppCloudWind", 0.8);
+      this._setSliderValue("ppCloudScatter", 1.2);
+      this._setSliderValue("ppCloudSteps", isMobile() ? 16 : 24);
+      if (byId("ppTpTex")) byId("ppTpTex").value = "./res/textures/shooter/hang3d.png";
+      if (byId("ppTpMode")) byId("ppTpMode").value = "1";
+      if (byId("ppTpTemporal")) byId("ppTpTemporal").checked = true;
+      this._setSliderValue("ppTpIntensity", 1.35);
+      this._setSliderValue("ppTpDensity", 0.045);
+      this._setSliderValue("ppTpScatter", 1.3);
+      this._setSliderValue("ppTpFalloff", 0.08);
+      this._setSliderValue("ppTpRange", 95);
+      this._setSliderValue("ppTpSteps", isMobile() ? 16 : 28);
+      this._setSliderValue("ppTpTemporalBlend", 0.75);
+      applyVolMode("texproj");
+      if (this._cachedVolTexProj) {
+        this._cachedVolTexProj.setTextureProjectionIntensity?.(1.35);
+        this._cachedVolTexProj.setDensity?.(0.045);
+        this._cachedVolTexProj.setScatterStrength?.(1.3);
+        this._cachedVolTexProj.setHeightFalloff?.(0.08);
+        this._cachedVolTexProj.setRange?.(95);
+        this._cachedVolTexProj.setSteps?.(isMobile() ? 16 : 28);
+        this._cachedVolTexProj.setTemporal?.(true);
+        this._cachedVolTexProj.setTemporalBlend?.(0.75);
+        if (this._cachedVolTexProj.params) {
+          this._cachedVolTexProj.params.projectionMode = 1;
+          this._cachedVolTexProj._updateParams?.();
+        }
+        applyTexProjTexture("./res/textures/shooter/hang3d.png");
+      }
       if (app.sunFlarePass) app.sunFlarePass.enabled = false;
       byId("ppSunFlareEnabled").checked = false;
       this._setSliderValue("ppFlareIntensity", 1);
@@ -48893,7 +49183,9 @@ var hang3dUI = class {
     if (byId("ppGradeEnabled")) byId("ppGradeEnabled").checked = Boolean(app.gradePass?.enabled);
     if (byId("ppFXAAEnabled")) byId("ppFXAAEnabled").checked = Boolean(app.fxaaPass?.enabled);
     if (byId("ppMotionBlurEnabled")) byId("ppMotionBlurEnabled").checked = Boolean(app.motionBlurPass?.enabled);
-    if (byId("ppVolumetricEnabled")) byId("ppVolumetricEnabled").checked = Boolean(app.volumetricPass?.enabled);
+    const activeMode = app.volumetricPass?.enabled ? this._volMode || "off" : "off";
+    if (byId("ppVolMode")) byId("ppVolMode").value = activeMode;
+    this._syncVolSubPanels?.(activeMode);
     if (byId("ppSunFlareEnabled")) byId("ppSunFlareEnabled").checked = Boolean(app.sunFlarePass?.enabled);
   }
 };
@@ -48921,7 +49213,18 @@ var mapParams = {
       p11: [-26, 0.2, 0],
       p12: [-44.5, 1.1, -0.3],
       p13: [-44.1, 1.1, -21.4],
-      p14: [-58, -2.5, -14]
+      p14: [-58, -2.5, -14],
+      // Upper Floor 1 (y top=4.3)
+      p15: [-4.5, 4.5, 22],
+      p16: [5.5, 4.5, 19.5],
+      // Upper Floor 2 (y top=7.8)
+      p17: [25, 8, 18.5],
+      p18: [34.5, 8, 23.5],
+      // Upper Floor 3 (y top=11.3)
+      p19: [22.5, 11.5, 42],
+      p20: [36.5, 11.5, 42],
+      p21: [24, 11.5, 52],
+      p22: [35, 11.5, 52]
     }
   },
   collectItems: [
@@ -48940,7 +49243,16 @@ var mapParams = {
     // Multi-level maze wing
     { id: "3", position: { x: -60.56, y: -1.799, z: -0.045 }, radius: 0.6, type: "energy", amount: "50", scale: [1, 1.5, 1], tex: "./res/textures/blankgray2.webp" },
     { id: "4", position: { x: -44.79292678833008, y: 2.3, z: -0.29 }, radius: 1, type: "armor", amount: "50", scale: [1, 1, 1], tex: "./res/meshes/obj/armor.webp" },
-    { id: "12", position: { x: -24, y: 0.4, z: 0 }, radius: 0.6, type: "ammo", amount: "80", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" }
+    { id: "12", position: { x: -24, y: 0.4, z: 0 }, radius: 0.6, type: "ammo", amount: "80", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    // Upper Floor 1 (y top=4.3)
+    { id: "13", position: { x: -6, y: 4.6, z: 23.5 }, radius: 0.6, type: "ammo", amount: "120", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    { id: "14", position: { x: 6, y: 4.6, z: 24 }, radius: 0.6, type: "energy", amount: "60", scale: [0.8, 0.8, 0.8], tex: "./res/textures/blankgray2.webp" },
+    // Upper Floor 2 (y top=7.8)
+    { id: "15", position: { x: 22, y: 8.1, z: 24 }, radius: 0.6, type: "ammo", amount: "140", scale: [0.2, 0.2, 0.2], tex: "./res/textures/metal/metal1.webp" },
+    { id: "16", position: { x: 37, y: 8.1, z: 16.5 }, radius: 0.9, type: "armor", amount: "60", scale: [1, 1, 1], tex: "./res/meshes/obj/armor.webp" },
+    // Upper Floor 3 (y top=11.3)
+    { id: "17", position: { x: 22, y: 11.6, z: 53.5 }, radius: 0.6, type: "energy", amount: "80", scale: [0.8, 0.8, 0.8], tex: "./res/textures/blankgray2.webp" },
+    { id: "18", position: { x: 37, y: 11.6, z: 53.5 }, radius: 0.9, type: "armor", amount: "75", scale: [1, 1, 1], tex: "./res/meshes/obj/armor.webp" }
   ]
 };
 
@@ -48989,23 +49301,24 @@ var ARCHETYPE_CONFIG = {
     yOffset: 0.05
   },
   "mutant": {
-    hp: 45,
-    speed: 0.063,
-    // Player 0.066 is ~5% faster (0.066 / 0.063 = 1.048)
-    stepDistance: 0.36,
-    touchRadius: 1.75,
-    touchDamage: 20,
-    attackDamage: 34,
-    attackCooldownTicks: 34,
-    attackRange: 2.25,
-    detectFront: 34,
-    detectBack: 14,
-    scale: [1.05, 1.05, 1.05],
-    hitboxScale: { xDiv: 2.8, yMul: 1.8, zDiv: 2.8 },
-    headScale: { xDiv: 3.2, yMul: 2.1, zDiv: 3.2 },
-    animSpeedBase: 320,
-    collisionRadius: 0.85,
-    maxStepUp: 0.7,
+    hp: 120,
+    speed: 0.068,
+    // Relentless boss slightly faster than player (0.066)
+    stepDistance: 0.4,
+    touchRadius: 1.85,
+    touchDamage: 28,
+    attackDamage: 46,
+    attackCooldownTicks: 28,
+    attackRange: 2.35,
+    detectFront: 42,
+    detectBack: 20,
+    scale: [1.15, 1.15, 1.15],
+    hitboxScale: { xDiv: 2.7, yMul: 1.85, zDiv: 2.7 },
+    headScale: { xDiv: 3.1, yMul: 2.15, zDiv: 3.1 },
+    animSpeedBase: 1180,
+    // ~0.85x natural clip speed (1000 = 1x; 320 was >3x too fast)
+    collisionRadius: 0.9,
+    maxStepUp: 0.75,
     yOffset: 0.1
   }
 };
@@ -49081,6 +49394,16 @@ var Zombi = class {
   _deadAnimDurationSec = 2.4;
   _deadStartedAtMs = 0;
   _deadHoldActive = false;
+  // Intelligent Mutant combat state (jump + projectile dodge + flank weave)
+  _jumpOffsetY = 0;
+  _jumpVel = 0;
+  _jumpCooldownTicks = 60;
+  _dodgeTicksLeft = 0;
+  _dodgeCooldownTicks = 0;
+  _dodgeDirX = 0;
+  _dodgeDirZ = 0;
+  _strafeSign = 1;
+  _strafeFlipTicks = 55;
   cam = app.getCamera();
   constructor(o2, archetypes, group = "enemy", team) {
     this.name = o2.name;
@@ -49330,6 +49653,13 @@ var Zombi = class {
     this.exposeDamage = false;
     this._attackCooldownLeft = 0;
     this._deadHoldActive = false;
+    this._jumpOffsetY = 0;
+    this._jumpVel = 0;
+    this._jumpCooldownTicks = 60;
+    this._dodgeTicksLeft = 0;
+    this._dodgeCooldownTicks = 0;
+    this._strafeSign = Math.random() < 0.5 ? -1 : 1;
+    this._strafeFlipTicks = randomIntFromTo(45, 95);
     this._currentAnimKey = null;
     this.setIdle();
     this._setCollisionEnabled(true);
@@ -49531,8 +49861,74 @@ var Zombi = class {
     fakePos.y = this._sampleWalkableY(fakePos.x, candidateY, fakePos.z, radius);
     return fakePos;
   }
+  _findIncomingProjectile(zp) {
+    const projs = app.projectileSystem?._projectiles;
+    if (!projs?.length) return null;
+    for (let i = 0; i < projs.length; i++) {
+      const p = projs[i];
+      if (!p?.obj?.position || !p.dir) continue;
+      const pp = vecOf(p.obj.position);
+      const tx = zp.x - pp.x;
+      const tz = zp.z - pp.z;
+      const dist2 = Math.hypot(tx, tz);
+      if (dist2 < 0.5 || dist2 > 22) continue;
+      const dLen = Math.hypot(p.dir.x, p.dir.z) || 1;
+      const dx = p.dir.x / dLen;
+      const dz = p.dir.z / dLen;
+      const forwardDot = (tx * dx + tz * dz) / dist2;
+      if (forwardDot < 0.78) continue;
+      const projAlong = tx * dx + tz * dz;
+      const missDist = Math.abs(tx * -dz + tz * dx);
+      if (projAlong > 0 && missDist < 2.6) {
+        return { dx, dz, dist: dist2, missDist };
+      }
+    }
+    return null;
+  }
+  _tryStartMutantJump(power = 0.24) {
+    if (this._jumpOffsetY > 0.02 || this._jumpCooldownTicks > 0) return false;
+    this._jumpVel = power;
+    this._jumpCooldownTicks = randomIntFromTo(90, 165);
+    return true;
+  }
+  _startMutantDodge(dirX, dirZ, zp, withJump = false) {
+    const leftX = -dirZ, leftZ = dirX;
+    const rightX = dirZ, rightZ = -dirX;
+    const probeDist = 2.1;
+    const resL = this.resolveStaticCollisionXZ(zp.x + leftX * probeDist, zp.y - this._jumpOffsetY, zp.z + leftZ * probeDist, this.aiConfig.collisionRadius);
+    const resR = this.resolveStaticCollisionXZ(zp.x + rightX * probeDist, zp.y - this._jumpOffsetY, zp.z + rightZ * probeDist, this.aiConfig.collisionRadius);
+    const clearL = Math.hypot(resL.x - zp.x, resL.z - zp.z);
+    const clearR = Math.hypot(resR.x - zp.x, resR.z - zp.z);
+    const useLeft = clearL > clearR + 0.15 ? true : clearR > clearL + 0.15 ? false : Math.random() < 0.5;
+    this._dodgeDirX = useLeft ? leftX : rightX;
+    this._dodgeDirZ = useLeft ? leftZ : rightZ;
+    this._dodgeTicksLeft = randomIntFromTo(11, 17);
+    this._dodgeCooldownTicks = randomIntFromTo(48, 82);
+    this._strafeSign = useLeft ? 1 : -1;
+    if (withJump) {
+      this._tryStartMutantJump(0.25);
+    }
+  }
+  _updateMutantAirborne(zombiePos) {
+    if (this._jumpCooldownTicks > 0) this._jumpCooldownTicks--;
+    if (this._dodgeCooldownTicks > 0) this._dodgeCooldownTicks--;
+    if (this._jumpOffsetY > 0 || this._jumpVel !== 0) {
+      const prevOffset = this._jumpOffsetY;
+      this._jumpOffsetY += this._jumpVel;
+      this._jumpVel -= 0.021;
+      if (this._jumpOffsetY <= 0) {
+        this._jumpOffsetY = 0;
+        this._jumpVel = 0;
+      }
+      const deltaY = this._jumpOffsetY - prevOffset;
+      if (deltaY !== 0) {
+        zombiePos.setPosition(zombiePos.x, zombiePos.y + deltaY, zombiePos.z);
+      }
+    }
+  }
   moveTowardPlayer(zombiePos, rotYDeg, playerPos) {
     const zp = vecOf(zombiePos);
+    const groundY = zp.y - this._jumpOffsetY;
     const dx = playerPos.x - zp.x;
     const dz = playerPos.z - zp.z;
     const dist2 = Math.sqrt(dx * dx + dz * dz);
@@ -49540,20 +49936,67 @@ var Zombi = class {
     const nx = dx / dist2;
     const nz = dz / dist2;
     const targetAngleY = (Math.atan2(nx, nz) * RAD2DEG + 360) % 360;
-    const newRotY = this.rotateStep(rotYDeg || 0, targetAngleY, this.aiConfig.rotationStepDeg);
-    const step = Math.min(this.aiConfig.stepDistance, Math.max(0, dist2 - this.aiConfig.attackRange));
+    const isMutant = this.archetype === "mutant";
+    const turnStep = isMutant ? Math.max(this.aiConfig.rotationStepDeg, 52) : this.aiConfig.rotationStepDeg;
+    const newRotY = this.rotateStep(rotYDeg || 0, targetAngleY, turnStep);
+    let moveX = nx;
+    let moveZ = nz;
+    let step = Math.min(this.aiConfig.stepDistance, Math.max(0, dist2 - this.aiConfig.attackRange));
+    if (isMutant) {
+      const threat = this._findIncomingProjectile(zp);
+      if (threat && this._dodgeCooldownTicks <= 0 && this._dodgeTicksLeft <= 0) {
+        this._startMutantDodge(threat.dx, threat.dz, zp, Math.random() < 0.65);
+      } else if (this._dodgeCooldownTicks <= 0 && this._dodgeTicksLeft <= 0 && dist2 > 4.5 && dist2 < 22) {
+        const cam2 = app.getCamera();
+        if (cam2?.back) {
+          const fx = -cam2.back[0], fz = -cam2.back[2];
+          const fLen = Math.hypot(fx, fz) || 1;
+          const aimDot = -nx * (fx / fLen) + -nz * (fz / fLen);
+          if (aimDot > 0.965 && Math.random() < 0.08) {
+            this._startMutantDodge(nx, nz, zp, Math.random() < 0.55);
+          }
+        }
+      }
+      if (this._dodgeTicksLeft > 0) {
+        this._dodgeTicksLeft--;
+        moveX = this._dodgeDirX * 0.92 + nx * 0.25;
+        moveZ = this._dodgeDirZ * 0.92 + nz * 0.25;
+        const mLen = Math.hypot(moveX, moveZ) || 1;
+        moveX /= mLen;
+        moveZ /= mLen;
+        step = this.aiConfig.stepDistance * 1.48;
+      } else {
+        if (--this._strafeFlipTicks <= 0) {
+          this._strafeSign = -this._strafeSign;
+          this._strafeFlipTicks = randomIntFromTo(40, 85);
+        }
+        if (dist2 > 4.2 && dist2 < 17) {
+          const strafeWeight = 0.42 * this._strafeSign;
+          const sx = -nz * strafeWeight;
+          const sz = nx * strafeWeight;
+          moveX = nx + sx;
+          moveZ = nz + sz;
+          const mLen = Math.hypot(moveX, moveZ) || 1;
+          moveX /= mLen;
+          moveZ /= mLen;
+        }
+        if (dist2 > 6 && dist2 < 19 && Math.random() < 0.015) {
+          this._tryStartMutantJump(0.24);
+        }
+      }
+    }
     if (step > 0) {
-      const rawX = zp.x + nx * step;
-      const rawZ = zp.z + nz * step;
-      const resolved = this.resolveStaticCollisionXZ(rawX, zp.y, rawZ, this.aiConfig.collisionRadius);
-      const dy = resolved.y - zp.y;
-      const clampedY = zp.y + Math.max(-0.45, Math.min(0.45, dy));
-      zombiePos.translateByXYZ(resolved.x, clampedY, resolved.z);
+      const rawX = zp.x + moveX * step;
+      const rawZ = zp.z + moveZ * step;
+      const resolved = this.resolveStaticCollisionXZ(rawX, groundY, rawZ, this.aiConfig.collisionRadius);
+      const dy = resolved.y - groundY;
+      const clampedGroundY = groundY + Math.max(-0.45, Math.min(0.45, dy));
+      zombiePos.translateByXYZ(resolved.x, clampedGroundY + this._jumpOffsetY, resolved.z);
     }
     return newRotY;
   }
   _applyDamageToLocal(amount) {
-    if (app.player?.isDead) return;
+    if (app.player?.isDead || app.player?.immune) return;
     app.matrixSounds.play("zombie2");
     app.player.takeDamage(amount);
     app.energy?.setValue(app.player.energy);
@@ -49623,6 +50066,9 @@ var Zombi = class {
       return;
     }
     const head = this.zombie_bodies[0];
+    if (this.archetype === "mutant" && this.isAuthority()) {
+      this._updateMutantAirborne(head.position);
+    }
     const touchingLocal = this._checkLocalContactPunishment(head);
     if (!this.isAuthority()) {
       if (this._netTarget) {
@@ -49741,6 +50187,7 @@ var Player = class {
     this.armor = o2.armor ?? false;
     this.kills = o2.kills ?? 0;
     this.isDead = false;
+    this.immune = false;
     this.onEnergyChange = o2.onEnergyChange || null;
     this._killTiersHit = /* @__PURE__ */ new Set();
     this.attachEvents();
@@ -49761,12 +50208,13 @@ var Player = class {
     });
   }
   setEnergy(value) {
+    if (this.immune && value < this.energy) return;
     this.energy = Math.max(0, Math.min(this.maxEnergy, value));
     this.onEnergyChange?.(this.energy);
     if (this.energy <= 0) this.die();
   }
   takeDamage(amount) {
-    if (this.isDead) return;
+    if (this.isDead || this.immune) return;
     if (this.armor === true) {
       amount = amount * 0.75;
     }
@@ -49783,6 +50231,7 @@ var Player = class {
     }, this.respawnItemsInterval);
   }
   die() {
+    if (this.immune) return;
     this.energy = 0;
     app.energy.setValue(0);
     if (this.isDead) return;
@@ -49793,14 +50242,21 @@ var Player = class {
         mb.show(`${t2.text} \u2014 ${this.kills} KILLS.`, void 0, 5e3);
         this._killTiersHit.add(t2.threshold);
         app.getCamera().removeKeyboard();
-        MobileDOM.addButton(`GAME OVER ${t2.text} YOUR SCORE ${this.kills} kills.`, () => {
+        const goBtn = MobileDOM.addButton(`GAME OVER ${t2.text} YOUR SCORE ${this.kills} kills.`, () => {
           location.reload();
         }, void 0, {
-          fontSize: 12,
-          size: isMobile() === true ? 200 : 240,
+          fontSize: "12px",
+          size: isMobile() === true ? 180 : 240,
           bottom: 40,
-          left: isMobile() === true ? 30 : 45,
+          left: 50,
           color: "orangered"
+        });
+        Object.assign(goBtn.style, {
+          left: "50%",
+          transform: "translateX(-50%)",
+          padding: "12px",
+          textAlign: "center",
+          boxSizing: "border-box"
         });
         if (document.pointerLockElement === app.canvas) {
           document.exitPointerLock();
@@ -50916,6 +51372,418 @@ var StreamSlotManager = {
   }
 };
 
+// examples/games/first-person-shooter/chat.js
+var CHAT_MAX_MESSAGES = 50;
+var CHAT_MAX_LENGTH = 30;
+var CHAT_MAX_WORD_LENGTH = 20;
+function clampChatInput(raw) {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/ {2,}/g, " ").replace(/^ /, "");
+  const hasTrailingSpace = / $/.test(cleaned);
+  const words = cleaned.trim().split(" ").filter(Boolean).map((w) => w.slice(0, CHAT_MAX_WORD_LENGTH));
+  let out = words.join(" ");
+  if (hasTrailingSpace && out.length > 0 && out.length < CHAT_MAX_LENGTH) {
+    out += " ";
+  }
+  return out.slice(0, CHAT_MAX_LENGTH);
+}
+function sanitizeChatMessage(raw) {
+  if (typeof raw !== "string") return "";
+  const words = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w.slice(0, CHAT_MAX_WORD_LENGTH));
+  return words.join(" ").slice(0, CHAT_MAX_LENGTH).trim();
+}
+function sanitizeChatName(raw) {
+  if (typeof raw !== "string") return "Player";
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, "").trim().slice(0, 12);
+  return cleaned || "Player";
+}
+function createPublicChat({ getNetInfo, onSend }) {
+  const mobile = isMobile() === true;
+  const messages = [];
+  let isOpen = false;
+  let unread = 0;
+  const toggleBtn = document.createElement("button");
+  toggleBtn.id = "h3d-chat-btn";
+  toggleBtn.type = "button";
+  toggleBtn.classList.add("btn");
+  Object.assign(toggleBtn.style, {
+    position: "fixed",
+    top: mobile ? "max(8px, env(safe-area-inset-top))" : "12px",
+    right: mobile ? "calc(max(10px, env(safe-area-inset-right)) + 98px)" : "132px",
+    padding: mobile ? "8px 10px" : "10px 14px",
+    fontSize: mobile ? "10px" : "11px",
+    fontWeight: "700",
+    fontFamily: "'Orbitron', system-ui, sans-serif",
+    letterSpacing: "0.6px",
+    lineHeight: "1.15",
+    color: "#00ffff",
+    background: "rgba(10, 14, 20, 0.92)",
+    border: "2px solid #00ffff",
+    borderRadius: "10px",
+    boxShadow: "0 0 12px rgba(0, 255, 255, 0.2)",
+    zIndex: "10000",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    margin: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxSizing: "border-box"
+  });
+  toggleBtn.textContent = "CHAT";
+  document.body.appendChild(toggleBtn);
+  const panel = document.createElement("div");
+  panel.id = "h3d-chat-panel";
+  Object.assign(panel.style, {
+    display: "none",
+    position: "fixed",
+    top: mobile ? "calc(max(8px, env(safe-area-inset-top)) + 48px)" : "56px",
+    right: mobile ? "max(10px, env(safe-area-inset-right))" : "16px",
+    left: mobile ? "max(10px, env(safe-area-inset-left))" : "auto",
+    width: mobile ? "auto" : "320px",
+    maxHeight: mobile ? "42dvh" : "300px",
+    flexDirection: "column",
+    background: "rgba(10, 14, 20, 0.94)",
+    border: "2px solid #00ffff",
+    borderRadius: "10px",
+    boxShadow: "0 0 18px rgba(0, 255, 255, 0.25)",
+    zIndex: "10000",
+    overflow: "hidden",
+    fontFamily: "'Orbitron', system-ui, sans-serif",
+    boxSizing: "border-box"
+  });
+  const header2 = document.createElement("div");
+  Object.assign(header2.style, {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+    padding: "7px 10px",
+    borderBottom: "1px solid rgba(0, 255, 255, 0.3)",
+    background: "rgba(0, 255, 255, 0.06)"
+  });
+  const titleWrap = document.createElement("div");
+  Object.assign(titleWrap.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    minWidth: "0"
+  });
+  const titleEl = document.createElement("span");
+  titleEl.textContent = "PUBLIC CHAT";
+  Object.assign(titleEl.style, {
+    fontSize: "10px",
+    fontWeight: "700",
+    color: "#00ffff",
+    letterSpacing: "0.8px",
+    whiteSpace: "nowrap"
+  });
+  const statusEl = document.createElement("span");
+  Object.assign(statusEl.style, {
+    fontSize: "9px",
+    fontWeight: "600",
+    fontFamily: "system-ui, sans-serif",
+    color: "#aefefe",
+    opacity: "0.88",
+    whiteSpace: "nowrap"
+  });
+  titleWrap.appendChild(titleEl);
+  titleWrap.appendChild(statusEl);
+  const headerRight = document.createElement("div");
+  Object.assign(headerRight.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px"
+  });
+  const stackCountEl = document.createElement("span");
+  stackCountEl.textContent = `0/${CHAT_MAX_MESSAGES}`;
+  Object.assign(stackCountEl.style, {
+    fontSize: "9px",
+    color: "#7eeaea",
+    fontFamily: "system-ui, sans-serif",
+    whiteSpace: "nowrap"
+  });
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "\xD7";
+  closeBtn.title = "Close chat";
+  Object.assign(closeBtn.style, {
+    width: "22px",
+    height: "22px",
+    padding: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: "#00ffff",
+    background: "rgba(0, 0, 0, 0.5)",
+    border: "1px solid rgba(0, 255, 255, 0.5)",
+    borderRadius: "6px",
+    fontSize: "14px",
+    lineHeight: "1",
+    cursor: "pointer"
+  });
+  headerRight.appendChild(stackCountEl);
+  headerRight.appendChild(closeBtn);
+  header2.appendChild(titleWrap);
+  header2.appendChild(headerRight);
+  const listEl = document.createElement("div");
+  Object.assign(listEl.style, {
+    flex: "1 1 auto",
+    minHeight: mobile ? "96px" : "150px",
+    maxHeight: mobile ? "24dvh" : "195px",
+    overflowY: "auto",
+    padding: "8px 10px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "5px",
+    fontFamily: "system-ui, sans-serif",
+    fontSize: "12px",
+    lineHeight: "1.3",
+    userSelect: "text",
+    touchAction: "pan-y"
+  });
+  const emptyEl = document.createElement("div");
+  emptyEl.textContent = "No messages yet.";
+  Object.assign(emptyEl.style, {
+    color: "rgba(174, 254, 254, 0.5)",
+    fontSize: "11px",
+    textAlign: "center",
+    padding: "12px 4px"
+  });
+  listEl.appendChild(emptyEl);
+  const formEl = document.createElement("form");
+  Object.assign(formEl.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "7px 8px",
+    borderTop: "1px solid rgba(0, 255, 255, 0.3)",
+    background: "rgba(0, 0, 0, 0.45)"
+  });
+  const inputEl = document.createElement("input");
+  inputEl.type = "text";
+  inputEl.maxLength = CHAT_MAX_LENGTH;
+  inputEl.autocomplete = "off";
+  inputEl.spellcheck = false;
+  inputEl.placeholder = `Message (max ${CHAT_MAX_LENGTH})...`;
+  Object.assign(inputEl.style, {
+    flex: "1 1 auto",
+    minWidth: "0",
+    height: "30px",
+    padding: "0 8px",
+    fontSize: mobile ? "14px" : "12px",
+    fontFamily: "system-ui, sans-serif",
+    color: "#eaffff",
+    background: "rgba(10, 20, 28, 0.95)",
+    border: "1px solid rgba(0, 255, 255, 0.55)",
+    borderRadius: "6px",
+    outline: "none",
+    boxSizing: "border-box"
+  });
+  const charCountEl = document.createElement("span");
+  charCountEl.textContent = `0/${CHAT_MAX_LENGTH}`;
+  Object.assign(charCountEl.style, {
+    fontSize: "9px",
+    fontFamily: "system-ui, sans-serif",
+    color: "#7eeaea",
+    minWidth: "28px",
+    textAlign: "right",
+    whiteSpace: "nowrap"
+  });
+  const sendBtn = document.createElement("button");
+  sendBtn.type = "submit";
+  sendBtn.textContent = "SEND";
+  Object.assign(sendBtn.style, {
+    height: "30px",
+    padding: "0 10px",
+    fontSize: "10px",
+    fontWeight: "700",
+    fontFamily: "'Orbitron', system-ui, sans-serif",
+    letterSpacing: "0.6px",
+    color: "#00ffff",
+    background: "rgba(0, 40, 48, 0.92)",
+    border: "1px solid #00ffff",
+    borderRadius: "6px",
+    cursor: "pointer",
+    whiteSpace: "nowrap"
+  });
+  formEl.appendChild(inputEl);
+  formEl.appendChild(charCountEl);
+  formEl.appendChild(sendBtn);
+  panel.appendChild(header2);
+  panel.appendChild(listEl);
+  panel.appendChild(formEl);
+  document.body.appendChild(panel);
+  const positionToggleBtn = () => {
+    const settingsEl = document.getElementById("settings");
+    if (!settingsEl) return;
+    const rect = settingsEl.getBoundingClientRect();
+    if (rect.width > 0) {
+      const rightGap = Math.max(mobile ? 10 : 16, window.innerWidth - rect.left + 6);
+      toggleBtn.style.right = `${Math.round(rightGap)}px`;
+      toggleBtn.style.top = `${Math.round(rect.top)}px`;
+      toggleBtn.style.height = `${Math.round(rect.height)}px`;
+      if (!mobile) {
+        panel.style.top = `${Math.round(rect.bottom + 8)}px`;
+      } else {
+        panel.style.top = `${Math.round(rect.bottom + 8)}px`;
+      }
+    }
+  };
+  const renderToggleLabel = () => {
+    if (unread > 0 && !isOpen) {
+      toggleBtn.textContent = `CHAT (${unread > 99 ? "99+" : unread})`;
+      toggleBtn.style.borderColor = "#22ff99";
+      toggleBtn.style.color = "#4dffb5";
+      toggleBtn.style.boxShadow = "0 0 14px rgba(34, 255, 153, 0.35)";
+    } else {
+      toggleBtn.textContent = "CHAT";
+      toggleBtn.style.borderColor = "#00ffff";
+      toggleBtn.style.color = "#00ffff";
+      toggleBtn.style.boxShadow = "0 0 12px rgba(0, 255, 255, 0.2)";
+    }
+    positionToggleBtn();
+  };
+  const updateStatus = () => {
+    const info = getNetInfo?.() || { connected: false, peers: 0 };
+    if (info.connected) {
+      statusEl.textContent = `LIVE \xB7 ${info.peers} ${info.peers === 1 ? "peer" : "peers"}`;
+      statusEl.style.color = "#4dffb5";
+    } else {
+      statusEl.textContent = "OFFLINE \xB7 Connect NET";
+      statusEl.style.color = "#ffaa66";
+    }
+    stackCountEl.textContent = `${messages.length}/${CHAT_MAX_MESSAGES}`;
+  };
+  const pushMessage = (sender, rawText, isLocal = false) => {
+    const text = sanitizeChatMessage(rawText);
+    if (!text) return false;
+    const name2 = sanitizeChatName(sender);
+    if (emptyEl.parentNode === listEl) {
+      listEl.removeChild(emptyEl);
+    }
+    const row2 = document.createElement("div");
+    Object.assign(row2.style, {
+      display: "flex",
+      alignItems: "baseline",
+      gap: "6px",
+      wordBreak: "break-word",
+      padding: "3px 6px",
+      borderRadius: "5px",
+      background: isLocal ? "rgba(34, 255, 153, 0.08)" : "rgba(0, 255, 255, 0.06)",
+      borderLeft: isLocal ? "2px solid #22ff99" : "2px solid #00ffff"
+    });
+    const nameEl = document.createElement("span");
+    nameEl.textContent = `${name2}:`;
+    Object.assign(nameEl.style, {
+      fontSize: "11px",
+      fontWeight: "700",
+      color: isLocal ? "#4dffb5" : "#00ffff",
+      flexShrink: "0"
+    });
+    const textEl = document.createElement("span");
+    textEl.textContent = text;
+    Object.assign(textEl.style, {
+      fontSize: "12px",
+      color: "#f2ffff",
+      flex: "1 1 auto",
+      minWidth: "0"
+    });
+    row2.appendChild(nameEl);
+    row2.appendChild(textEl);
+    messages.push({ name: name2, text, isLocal, ts: Date.now() });
+    listEl.appendChild(row2);
+    while (messages.length > CHAT_MAX_MESSAGES) {
+      messages.shift();
+      if (listEl.firstChild && listEl.firstChild !== emptyEl) {
+        listEl.removeChild(listEl.firstChild);
+      }
+    }
+    stackCountEl.textContent = `${messages.length}/${CHAT_MAX_MESSAGES}`;
+    listEl.scrollTop = listEl.scrollHeight;
+    if (!isOpen && !isLocal) {
+      unread++;
+      renderToggleLabel();
+    }
+    return true;
+  };
+  const setOpen = (next) => {
+    isOpen = Boolean(next);
+    panel.style.display = isOpen ? "flex" : "none";
+    if (isOpen) {
+      unread = 0;
+      document.exitPointerLock?.();
+      updateStatus();
+      positionToggleBtn();
+      listEl.scrollTop = listEl.scrollHeight;
+      setTimeout(() => inputEl.focus({ preventScroll: true }), 0);
+    }
+    renderToggleLabel();
+  };
+  const stopBubble = (e) => e.stopPropagation();
+  ["pointerdown", "mousedown", "mouseup", "touchstart", "touchend", "click"].forEach((evt) => {
+    panel.addEventListener(evt, stopBubble);
+  });
+  toggleBtn.addEventListener("pointerdown", stopBubble);
+  toggleBtn.addEventListener("mousedown", stopBubble);
+  toggleBtn.addEventListener("touchstart", stopBubble);
+  ["keydown", "keyup", "keypress"].forEach((evt) => {
+    inputEl.addEventListener(evt, (e) => {
+      e.stopPropagation();
+      if (evt === "keydown" && e.key === "Escape") {
+        setOpen(false);
+        inputEl.blur();
+      }
+    });
+  });
+  inputEl.addEventListener("input", () => {
+    const clamped = clampChatInput(inputEl.value);
+    if (inputEl.value !== clamped) {
+      const pos2 = Math.min(inputEl.selectionStart ?? clamped.length, clamped.length);
+      inputEl.value = clamped;
+      inputEl.setSelectionRange?.(pos2, pos2);
+    }
+    charCountEl.textContent = `${inputEl.value.length}/${CHAT_MAX_LENGTH}`;
+  });
+  formEl.addEventListener("submit", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const cleaned = sanitizeChatMessage(inputEl.value);
+    if (!cleaned) {
+      inputEl.value = "";
+      charCountEl.textContent = `0/${CHAT_MAX_LENGTH}`;
+      return;
+    }
+    const sent = onSend?.(cleaned);
+    if (sent !== false) {
+      inputEl.value = "";
+      charCountEl.textContent = `0/${CHAT_MAX_LENGTH}`;
+    }
+    inputEl.focus({ preventScroll: true });
+  });
+  toggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(!isOpen);
+  });
+  closeBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(false);
+  });
+  addEventListener("resize", positionToggleBtn);
+  addEventListener("orientationchange", positionToggleBtn);
+  addEventListener("updateLang", () => setTimeout(positionToggleBtn, 0));
+  updateStatus();
+  renderToggleLabel();
+  requestAnimationFrame(positionToggleBtn);
+  return {
+    pushMessage,
+    updateStatus,
+    setOpen,
+    positionToggleBtn,
+    getMessages: () => messages.slice()
+  };
+}
+
 // examples/games/first-person-shooter/hang3d.js
 var multiplayerQuery = new URLSearchParams(window.location.search);
 var isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
@@ -50932,7 +51800,8 @@ var loadHang3d = function() {
     canvasSize: "fullscreen",
     fastRender: 0.9,
     render: "culling",
-    cullingRange: 1300,
+    cullingRange: 1500,
+    GPUCullingRad: 400,
     dontUsePhysics: true,
     MAX_SPOTLIGHTS: 1,
     MAX_BONES: 0,
@@ -50962,56 +51831,143 @@ var loadHang3d = function() {
     app2.matrixSounds.createAudio("zombiedead", "res/audios/zombie/zombie-10.mp3", 2);
     app2.matrixSounds.createAudio("feelgood", "res/audios/feel.mp3", 1);
     app2.UI = new hang3dUI();
-    MobileDOM.addButton("T", () => {
+    const mobile = isMobile() === true;
+    const crosshairBtn = MobileDOM.addButton("+", () => {
     }, void 0, {
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 41 : 46.5,
-      bottom: isMobile() === true ? 40 : 42.5,
-      color: "black",
-      size: innerHeight / 10
+      left: 50,
+      bottom: 50,
+      color: "rgba(0, 255, 255, 0.9)",
+      size: mobile ? 34 : 40,
+      fontSize: mobile ? "24px" : "28px",
+      borderRadius: "50%"
+    });
+    Object.assign(crosshairBtn.style, {
+      left: "50%",
+      top: "50%",
+      bottom: "auto",
+      transform: "translate(-50%, -50%)",
+      background: "transparent",
+      border: "2px solid rgba(0, 255, 255, 0.55)",
+      boxShadow: "0 0 8px rgba(0, 255, 255, 0.35)",
+      textShadow: "0 0 6px #000",
+      lineHeight: "1",
+      pointerEvents: "none",
+      zIndex: "9990"
     });
     app2.energy = MobileDOM.addProgressBar({
-      width: innerWidth / 3,
-      height: 30,
-      size: innerWidth / 3,
+      width: mobile ? Math.max(160, window.innerWidth - 20) : Math.round(innerWidth / 3),
+      height: mobile ? 12 : 22,
+      size: mobile ? 120 : Math.round(innerWidth / 3),
       bottom: 82.5,
       left: 33,
       color: "#00bcd4"
     });
+    Object.assign(app2.energy.style, mobile ? {
+      top: "calc(max(8px, env(safe-area-inset-top)) + 74px)",
+      bottom: "auto",
+      left: "max(10px, env(safe-area-inset-left))",
+      right: "max(10px, env(safe-area-inset-right))",
+      width: "auto",
+      height: "12px",
+      borderRadius: "6px",
+      pointerEvents: "none",
+      zIndex: "9995"
+    } : {
+      top: "62px",
+      bottom: "auto",
+      left: "50%",
+      transform: "translateX(-50%)",
+      width: "min(360px, 34vw)",
+      height: "20px",
+      borderRadius: "8px",
+      pointerEvents: "none",
+      zIndex: "9995"
+    });
     app2.energy.setValue(100);
-    MobileDOM.addButton("Kills 0", () => {
+    const statusBadgeStyle = (accent, desktopOffsetPx) => mobile ? {
+      top: "calc(max(8px, env(safe-area-inset-top)) + 94px)",
+      bottom: "auto",
+      width: "auto",
+      height: "auto",
+      minWidth: "64px",
+      padding: "4px 8px",
+      fontSize: "11px",
+      fontWeight: "700",
+      lineHeight: "1.1",
+      background: "rgba(8, 12, 18, 0.72)",
+      border: `1px solid ${accent}`,
+      borderRadius: "6px",
+      pointerEvents: "none",
+      whiteSpace: "nowrap",
+      zIndex: "9995"
+    } : {
+      top: "90px",
+      bottom: "auto",
+      left: `calc(50% + ${desktopOffsetPx}px)`,
+      transform: "translateX(-50%)",
+      width: "auto",
+      height: "auto",
+      minWidth: "88px",
+      padding: "4px 10px",
+      fontSize: "12px",
+      fontWeight: "700",
+      lineHeight: "1.1",
+      background: "rgba(8, 12, 18, 0.68)",
+      border: `1px solid ${accent}`,
+      borderRadius: "6px",
+      pointerEvents: "none",
+      whiteSpace: "nowrap",
+      zIndex: "9995"
+    };
+    const killsBtn = MobileDOM.addButton("Kills 0", () => {
     }, void 0, {
       id: "player-status",
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 2 : 15,
+      left: 2,
       bottom: 85,
-      color: "red",
-      size: innerHeight / 10
+      color: "#ff5252",
+      size: 64
     });
+    Object.assign(killsBtn.style, statusBadgeStyle("rgba(255, 82, 82, 0.55)", -110));
+    if (mobile) killsBtn.style.left = "max(10px, env(safe-area-inset-left))";
     const timeNode = document.createTextNode("");
-    byId("player-status").appendChild(timeNode);
-    MobileDOM.addButton("Ammo 100", () => {
+    killsBtn.appendChild(timeNode);
+    const ammoBtn = MobileDOM.addButton("Ammo 100", () => {
     }, void 0, {
       id: "player-ammo",
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 23.5 : 25,
+      left: 50,
       bottom: 85,
       color: "#ffeb3b",
-      size: innerHeight / 10
+      size: 64
     });
-    MobileDOM.addButton("Armor NO", () => {
+    Object.assign(ammoBtn.style, statusBadgeStyle("rgba(255, 235, 59, 0.55)", 0));
+    if (mobile) {
+      ammoBtn.style.left = "50%";
+      ammoBtn.style.transform = "translateX(-50%)";
+    }
+    const armorBtn = MobileDOM.addButton("Armor NO", () => {
     }, void 0, {
       id: "player-armor",
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 44.5 : 35,
+      left: 80,
       bottom: 85,
       color: "#6cff3b",
-      size: innerHeight / 10
+      size: 64
     });
+    Object.assign(armorBtn.style, statusBadgeStyle("rgba(108, 255, 59, 0.55)", 110));
+    if (mobile) {
+      armorBtn.style.left = "auto";
+      armorBtn.style.right = "max(10px, env(safe-area-inset-right))";
+    }
     app2.player = new Player({
       name: "Samanta",
       typeOfController: "fps",
       onEnergyChange: (val) => app2.energy.setValue(val)
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.repeat || !e.shiftKey || e.code !== "KeyH") return;
+      const tag = e.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
+      app2.player.immune = !app2.player.immune;
+      console.log(`[Hang3D] Immunity: ${app2.player.immune ? "ON" : "OFF"}`);
     });
     const cam2 = app2.getCamera();
     let preventFire = false;
@@ -51046,6 +52002,7 @@ var loadHang3d = function() {
     let netButton = null;
     let netDisconnectBtn = null;
     let netConnecting = false;
+    let chatUI = null;
     let meshesRef = null;
     let glbSoldierRef = null;
     const getLocalPeerId = () => app2.net?.id ? String(app2.net.id) : null;
@@ -51395,7 +52352,7 @@ Signal: ${signalUrl}`;
         return;
       }
       if (msg.type === "h3d-zombie-attack" && msg.v === 1) {
-        if (msg.targetId === getLocalPeerId() && !app2.player?.isDead) {
+        if (msg.targetId === getLocalPeerId() && !app2.player?.isDead && !app2.player?.immune) {
           const dmg = Number(msg.damage);
           if (Number.isFinite(dmg) && dmg > 0 && dmg <= 100) {
             app2.matrixSounds.play("zombie2");
@@ -51409,6 +52366,13 @@ Signal: ${signalUrl}`;
         app2.matrixSounds.play("shot");
         const shooter = remotePlayers.get(peerId);
         if (shooter) shooter.muzzleUntil = performance.now() + 90;
+        return;
+      }
+      if (msg.type === "h3d-chat" && msg.v === 1) {
+        const text = sanitizeChatMessage(msg.text);
+        if (!text) return;
+        const sender = sanitizeChatName(msg.name || peerId.slice(0, 8));
+        chatUI?.pushMessage(sender, text, false);
       }
     };
     const handleNetReady = (event) => {
@@ -51416,27 +52380,32 @@ Signal: ${signalUrl}`;
       netConnecting = false;
       startNetTimers();
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
     const handlePeerReady = () => {
       updatePeerLabel();
+      chatUI?.updateStatus();
       publishLocalPose();
       publishZombieSnapshot();
     };
     const handlePeerLeft = (event) => {
       parkRemotePlayer(String(event.detail?.connectionId || ""));
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
     const handleNetLeft = () => {
       netConnecting = false;
       stopNetTimers();
       remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
     const handleNetDisconnected = () => {
       netConnecting = false;
       stopNetTimers();
       remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
     addEventListener("webrtc-message", handleNetMessage);
     addEventListener("net-ready", handleNetReady);
@@ -51482,8 +52451,8 @@ Signal: ${signalUrl}`;
     netHud = document.createElement("div");
     Object.assign(netHud.style, {
       position: "fixed",
-      left: isMobile() ? "10px" : "16px",
-      top: isMobile() ? "10px" : "12px",
+      left: mobile ? "max(10px, env(safe-area-inset-left))" : "16px",
+      top: mobile ? "max(8px, env(safe-area-inset-top))" : "12px",
       zIndex: "10000",
       display: "flex",
       alignItems: "stretch",
@@ -51560,6 +52529,28 @@ Signal: ${signalUrl}`;
     netHud.appendChild(netButton);
     netHud.appendChild(netDisconnectBtn);
     updatePeerLabel();
+    chatUI = createPublicChat({
+      getNetInfo: () => ({
+        connected: Boolean(getLocalPeerId()),
+        peers: app2.net?.getPeers?.().length || 0
+      }),
+      onSend: (text) => {
+        const clean = sanitizeChatMessage(text);
+        if (!clean) return false;
+        const sender = sanitizeChatName(getShortPeerId() || app2.player?.name || "You");
+        chatUI.pushMessage(sender, clean, true);
+        if (getLocalPeerId() && app2.net?.send) {
+          app2.net.send({
+            type: "h3d-chat",
+            v: 1,
+            room: app2.net.sessionName,
+            name: sender,
+            text: clean
+          });
+        }
+        return true;
+      }
+    });
     const hideBroadcastPanel = () => {
       const panel = document.getElementById("matrix-net");
       if (panel) panel.style.setProperty("display", "none", "important");
@@ -51657,26 +52648,68 @@ Signal: ${signalUrl}`;
     }, async (m) => {
       meshesRef = m;
       if (isMobile() === true) {
-        MobileDOM.addButton("FIRE", () => {
-          fire();
-        }, void 0, {
-          width: "30px",
-          height: "30px",
-          image: "./res/textures/shooter/s.webp",
-          color: "red",
-          left: 60,
-          bottom: 20,
-          size: innerHeight / 10
-        }, () => {
-          if (preventFire === false) {
-            preventFire = true;
-            fire();
-            setTimeout(() => {
-              preventFire = false;
-            }, 350);
+        const layoutMobileControls = () => {
+          const pad = byId("mobileControls");
+          if (!pad) return;
+          const minDim = Math.min(window.innerWidth, window.innerHeight);
+          const padBtnSize = Math.max(46, Math.min(58, Math.floor((minDim - 48) / 6.2)));
+          Object.assign(pad.style, {
+            display: "grid",
+            visibility: "visible",
+            pointerEvents: "auto",
+            left: "max(12px, env(safe-area-inset-left))",
+            right: "auto",
+            bottom: "max(14px, env(safe-area-inset-bottom))",
+            width: `${padBtnSize * 3 + 8}px`,
+            gridTemplateColumns: `repeat(3, ${padBtnSize}px)`,
+            gridTemplateRows: `repeat(2, ${padBtnSize}px)`,
+            gap: "4px",
+            zIndex: "9998"
+          });
+          Array.from(pad.children).forEach((btn) => {
+            btn.style.width = `${padBtnSize}px`;
+            btn.style.height = `${padBtnSize}px`;
+            btn.style.fontSize = `${Math.round(padBtnSize * 0.4)}px`;
+            btn.style.borderRadius = `${Math.round(padBtnSize * 0.22)}px`;
+            btn.style.color = "#ffffff";
+            btn.style.border = "2px solid rgba(0, 255, 255, 0.55)";
+            btn.style.background = "rgba(10, 16, 24, 0.52)";
+          });
+        };
+        layoutMobileControls();
+        let fireHoldTimer = null;
+        const stopFireHold = () => {
+          if (fireHoldTimer !== null) {
+            clearInterval(fireHoldTimer);
+            fireHoldTimer = null;
           }
+        };
+        const fireBtn = MobileDOM.addButton("FIRE", () => {
+          fire();
+          stopFireHold();
+          fireHoldTimer = setInterval(() => fire(), 190);
+        }, stopFireHold, {
+          id: "mobile-fire-btn",
+          width: 78,
+          height: 78,
+          fontSize: "14px",
+          color: "#ffdddd",
+          borderRadius: "50%",
+          left: 75,
+          bottom: 4
         });
-        MobileDOM.addButton("JUMP", () => {
+        Object.assign(fireBtn.style, {
+          left: "auto",
+          right: "max(14px, env(safe-area-inset-right))",
+          bottom: "max(18px, env(safe-area-inset-bottom))",
+          background: "rgba(220, 38, 38, 0.55)",
+          border: "2px solid rgba(255, 90, 90, 0.9)",
+          boxShadow: "0 0 16px rgba(255, 50, 50, 0.35)",
+          fontWeight: "700",
+          letterSpacing: "1px",
+          zIndex: "9998"
+        });
+        const jumpBtn = MobileDOM.addButton("JUMP", () => {
           if (app2.collisionSystem?._onGround) {
             app2.collisionSystem._gravityAcc = cam2.jumpForce ?? 0.13;
             app2.collisionSystem._onGround = false;
@@ -51684,33 +52717,37 @@ Signal: ${signalUrl}`;
             cam2._dirtyAngle = true;
           }
         }, void 0, {
-          width: "30px",
-          height: "30px",
-          image: "./res/textures/shooter/s.webp",
-          color: "red",
-          left: 80,
-          bottom: 20,
-          size: innerHeight / 10
+          id: "mobile-jump-btn",
+          width: 60,
+          height: 60,
+          fontSize: "12px",
+          color: "#ccffff",
+          borderRadius: "50%",
+          left: 55,
+          bottom: 4
         });
-        MobileDOM.addButton("FIRE", () => {
-          fire();
-        }, void 0, {
-          width: "30px",
-          height: "30px",
-          image: "./res/textures/shooter/s.webp",
-          color: "red",
-          left: 10,
-          bottom: 20,
-          size: innerHeight / 10
-        }, () => {
-          if (preventFire === false) {
-            preventFire = true;
-            fire();
-            setTimeout(() => {
-              preventFire = false;
-            }, 210);
+        Object.assign(jumpBtn.style, {
+          left: "auto",
+          right: "calc(max(14px, env(safe-area-inset-right)) + 90px)",
+          bottom: "max(22px, env(safe-area-inset-bottom))",
+          background: "rgba(0, 188, 212, 0.38)",
+          border: "2px solid rgba(0, 255, 255, 0.75)",
+          boxShadow: "0 0 12px rgba(0, 255, 255, 0.25)",
+          fontWeight: "700",
+          letterSpacing: "0.6px",
+          zIndex: "9998"
+        });
+        const syncMobileViewport = () => {
+          if (app2.canvas) {
+            app2.canvas.style.width = `${window.innerWidth}px`;
+            app2.canvas.style.height = `${window.innerHeight}px`;
           }
-        });
+          cam2.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+          cam2.setProjection(2 * Math.PI / 5, cam2.aspect, 0.3, 200);
+          layoutMobileControls();
+        };
+        window.addEventListener("resize", syncMobileViewport);
+        window.addEventListener("orientationchange", () => setTimeout(syncMobileViewport, 150));
       }
       const mc = new MapCreator(app2, m, app2.collisionSystem, {
         wallTexture: "./res/textures/shooter/metal-block.webp",
@@ -51880,6 +52917,121 @@ Signal: ${signalUrl}`;
         stairSteps: 8,
         roofLevels: true
       });
+      mc.createStairs({
+        origin: { x: -6, y: 2.8, z: 9.2 },
+        axis: "z",
+        steps: 4,
+        stepW: 4.8,
+        stepH: 0.35,
+        stepD: 0.9,
+        walls: true,
+        uvShema: [4, 4],
+        tag: "stairs_to_floor1"
+      });
+      mc._block(
+        mc._id("sky_f1_landing"),
+        { x: -3.2, y: 4.175, z: 13.3 },
+        [10.8, 0.25, 2.2],
+        mc._floorTex,
+        "standard",
+        true,
+        0.1,
+        "floor",
+        [4, 2]
+      );
+      mc._block(
+        mc._id("sky_f1_guard_n"),
+        { x: -0.6, y: 4.85, z: 12.15 },
+        [5.6, 1.1, 0.25],
+        mc._wallTex,
+        "standard",
+        true,
+        0.3
+      );
+      mc._block(
+        mc._id("sky_f1_guard_e"),
+        { x: 2.25, y: 4.85, z: 12.9 },
+        [0.25, 1.1, 1.6],
+        mc._wallTex,
+        "standard",
+        true,
+        0.3
+      );
+      mc._block(mc._id("sky_f1_land_col"), { x: -8.2, y: 2.025, z: 12.6 }, [0.55, 4.05, 0.55], mc._wallTex, "standard", true, 0.4);
+      mc._block(mc._id("sky_f1_land_col"), { x: -3.8, y: 2.025, z: 12.6 }, [0.55, 4.05, 0.55], mc._wallTex, "standard", true, 0.4);
+      mc.createFightArena({
+        origin: { x: 0, y: 4.2, z: 20.6 },
+        width: 22,
+        depth: 14,
+        wallHeight: 3.2,
+        pillars: 4,
+        pillarH: 3.2,
+        covers: 4,
+        roof: false,
+        doors: ["-z", "+x"],
+        uvShema: [8, 6],
+        tag: "sky_floor_1"
+      });
+      mc._block(mc._id("sky_f1_col"), { x: -10.5, y: 2.05, z: 16.2 }, [0.65, 4.1, 0.65], mc._wallTex, "standard", true, 0.4);
+      mc._block(mc._id("sky_f1_col"), { x: 10.5, y: 2.05, z: 16.2 }, [0.65, 4.1, 0.65], mc._wallTex, "standard", true, 0.4);
+      mc._block(mc._id("sky_f1_col"), { x: -10.5, y: 2.05, z: 27 }, [0.65, 4.1, 0.65], mc._wallTex, "standard", true, 0.4);
+      mc._block(mc._id("sky_f1_col"), { x: 10.5, y: 2.05, z: 27 }, [0.65, 4.1, 0.65], mc._wallTex, "standard", true, 0.4);
+      mc.createStairs({
+        origin: { x: 10.8, y: 4.3, z: 20.6 },
+        axis: "x",
+        steps: 10,
+        stepW: 4.2,
+        stepH: 0.35,
+        stepD: 0.8,
+        walls: true,
+        uvShema: [4, 6],
+        tag: "stairs_f1_to_f2"
+      });
+      mc.createFightArena({
+        origin: { x: 29.6, y: 7.7, z: 20.6 },
+        width: 22,
+        depth: 14,
+        wallHeight: 3.2,
+        pillars: 4,
+        pillarH: 3.2,
+        covers: 5,
+        roof: false,
+        doors: ["-x", "+z"],
+        uvShema: [8, 6],
+        tag: "sky_floor_2"
+      });
+      mc._block(mc._id("sky_f2_col"), { x: 19.2, y: 3.8, z: 14.2 }, [0.75, 7.6, 0.75], mc._wallTex, "standard", true, 0.5);
+      mc._block(mc._id("sky_f2_col"), { x: 40, y: 3.8, z: 14.2 }, [0.75, 7.6, 0.75], mc._wallTex, "standard", true, 0.5);
+      mc._block(mc._id("sky_f2_col"), { x: 19.2, y: 3.8, z: 27 }, [0.75, 7.6, 0.75], mc._wallTex, "standard", true, 0.5);
+      mc._block(mc._id("sky_f2_col"), { x: 40, y: 3.8, z: 27 }, [0.75, 7.6, 0.75], mc._wallTex, "standard", true, 0.5);
+      mc.createStairs({
+        origin: { x: 29.6, y: 7.8, z: 27.4 },
+        axis: "z",
+        steps: 10,
+        stepW: 4.4,
+        stepH: 0.35,
+        stepD: 0.8,
+        walls: true,
+        uvShema: [4, 6],
+        tag: "stairs_f2_to_f3"
+      });
+      mc.createFightArena({
+        origin: { x: 29.6, y: 11.2, z: 46.2 },
+        width: 24,
+        depth: 22,
+        wallHeight: 3.2,
+        pillars: 4,
+        pillarH: 3.6,
+        covers: 6,
+        roof: false,
+        doors: ["-z"],
+        uvShema: [8, 8],
+        tag: "sky_floor_3"
+      });
+      mc._block(mc._id("sky_f3_col"), { x: 18.4, y: 5.55, z: 36 }, [0.85, 11.1, 0.85], mc._wallTex, "standard", true, 0.55);
+      mc._block(mc._id("sky_f3_col"), { x: 40.8, y: 5.55, z: 36 }, [0.85, 11.1, 0.85], mc._wallTex, "standard", true, 0.55);
+      mc._block(mc._id("sky_f3_col"), { x: 18.4, y: 5.55, z: 56.4 }, [0.85, 11.1, 0.85], mc._wallTex, "standard", true, 0.55);
+      mc._block(mc._id("sky_f3_col"), { x: 40.8, y: 5.55, z: 56.4 }, [0.85, 11.1, 0.85], mc._wallTex, "standard", true, 0.55);
       app2.gameMap = mc;
       const [glbCap, glbCrawl, glbMutant, glbSoldier] = await Promise.all([
         fetch("./res/meshes/glb/zombie-cap.glb").then((res) => res.arrayBuffer().then((buf) => uploadGLBModel(buf, app2.device))),
@@ -51935,33 +53087,59 @@ Signal: ${signalUrl}`;
         }
       });
       app2.zombies = [
-        // Main Arena — walkers + crawlers (both GLB models use verified 'crawl' clip!)
+        // Main Arena — walkers + crawlers (9)
         new Zombi(makeZombieOpts("zombi-cap0", "zombie-cap", "zombie", { x: 0, y: 0.2, z: -8 }, glbCap)),
         new Zombi(makeZombieOpts("zombi-cap1", "zombie-cap", "zombie", { x: -6.5, y: 0.2, z: -10 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap2", "zombie-cap", "zombie", { x: 10.5, y: 0.2, z: -7.5 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap3", "zombie-cap", "zombie", { x: -11, y: 0.2, z: -2 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap4", "zombie-cap", "zombie", { x: 9, y: 0.2, z: 7.5 }, glbCap)),
         new Zombi(makeZombieOpts("zombi-cap-crawl0", "zombie-cap", "zombie-crawl", { x: 6, y: 0.1, z: -5.5 }, glbCap)),
         new Zombi(makeZombieOpts("zombi-crawl0", "zombi-crawl1", "zombie-crawl", { x: 4.5, y: 0.1, z: -11 }, glbCrawl)),
         new Zombi(makeZombieOpts("zombi-crawl1", "zombi-crawl1", "zombie-crawl", { x: -2, y: 0.1, z: -12 }, glbCrawl)),
-        // East Bunker & Corridor
+        new Zombi(makeZombieOpts("zombi-crawl2", "zombi-crawl1", "zombie-crawl", { x: 1.5, y: 0.1, z: -2.5 }, glbCrawl)),
+        // East Bunker & Corridor (6)
         new Zombi(makeZombieOpts("zombi-cap-east0", "zombie-cap", "zombie", { x: 31, y: 0.2, z: 2 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap-east1", "zombie-cap", "zombie", { x: 36, y: 0.2, z: -3 }, glbCap)),
         new Zombi(makeZombieOpts("zombi-crawl-east0", "zombi-crawl1", "zombie-crawl", { x: 28, y: 0.1, z: -4 }, glbCrawl)),
         new Zombi(makeZombieOpts("zombi-crawl-east1", "zombi-crawl1", "zombie-crawl", { x: 35, y: 0.1, z: 5 }, glbCrawl)),
         new Zombi(makeZombieOpts("zombi-cap-east-crawl", "zombie-cap", "zombie-crawl", { x: 33, y: 0.1, z: -20 }, glbCap)),
-        // North Crypt Arena — Mutant boss + walkers + crawlers
+        new Zombi(makeZombieOpts("zombi-crawl-east2", "zombi-crawl1", "zombie-crawl", { x: 22, y: 0.1, z: -34 }, glbCrawl)),
+        // North Crypt Arena — Mutant boss + walkers + crawlers (6)
         new Zombi(makeZombieOpts("mutant-crypt0", "mutant", "mutant", { x: 0, y: 0.2, z: -36 }, glbMutant)),
         new Zombi(makeZombieOpts("zombi-cap-crypt0", "zombie-cap", "zombie", { x: 6, y: 0.2, z: -32 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap-crypt1", "zombie-cap", "zombie", { x: -7, y: 0.2, z: -35 }, glbCap)),
         new Zombi(makeZombieOpts("zombi-crawl-crypt0", "zombi-crawl1", "zombie-crawl", { x: -5, y: 0.1, z: -31 }, glbCrawl)),
         new Zombi(makeZombieOpts("zombi-crawl-crypt1", "zombi-crawl1", "zombie-crawl", { x: 4, y: 0.1, z: -39 }, glbCrawl)),
-        // South-East Watchtower
+        new Zombi(makeZombieOpts("zombi-crawl-crypt2", "zombi-crawl1", "zombie-crawl", { x: 0, y: 0.1, z: -27 }, glbCrawl)),
+        // South-East Watchtower & Tunnel (2)
         new Zombi(makeZombieOpts("zombi-crawl-watch0", "zombi-crawl1", "zombie-crawl", { x: 33, y: 0.1, z: 20.6 }, glbCrawl)),
-        // West Entry Tunnel & Multi-Level Maze
+        new Zombi(makeZombieOpts("zombi-cap-watch0", "zombie-cap", "zombie", { x: 18, y: 0.2, z: 20.6 }, glbCap)),
+        // West Entry Tunnel & Multi-Level Maze (5)
         new Zombi(makeZombieOpts("zombi-cap-tunnel0", "zombie-cap", "zombie", { x: -25, y: 0.2, z: 0 }, glbCap)),
         new Zombi(makeZombieOpts("zombi-c-maze0", "zombi-crawl1", "zombie-crawl", { x: -44.79, y: 1.1, z: -0.29 }, glbCrawl)),
         new Zombi(makeZombieOpts("zombi-c-maze1", "zombi-crawl1", "zombie-crawl", { x: -44.14, y: 1.1, z: -21.38 }, glbCrawl)),
-        new Zombi(makeZombieOpts("zombi-c-maze2", "zombi-crawl1", "zombie-crawl", { x: -57.5, y: -2.5, z: -12 }, glbCrawl))
+        new Zombi(makeZombieOpts("zombi-c-maze2", "zombi-crawl1", "zombie-crawl", { x: -57.5, y: -2.5, z: -12 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-cap-maze0", "zombie-cap", "zombie", { x: -50, y: -2.5, z: -8 }, glbCap)),
+        // Upper Floor 1 — Overlook Deck above Start Room (y top=4.3) (4)
+        new Zombi(makeZombieOpts("zombi-cap-f1-0", "zombie-cap", "zombie", { x: -4, y: 4.5, z: 21.5 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap-f1-1", "zombie-cap", "zombie", { x: 5, y: 4.5, z: 18.5 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-crawl-f1-0", "zombi-crawl1", "zombie-crawl", { x: 1, y: 4.4, z: 24.5 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-crawl-f1-1", "zombi-crawl1", "zombie-crawl", { x: 7.5, y: 4.4, z: 22 }, glbCrawl)),
+        // Upper Floor 2 — Sky Bridge Deck (y top=7.8) (3)
+        new Zombi(makeZombieOpts("mutant-f2-0", "mutant", "mutant", { x: 31, y: 8, z: 20.6 }, glbMutant)),
+        new Zombi(makeZombieOpts("zombi-cap-f2-0", "zombie-cap", "zombie", { x: 24.5, y: 8, z: 18 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-crawl-f2-0", "zombi-crawl1", "zombie-crawl", { x: 34.5, y: 7.9, z: 24 }, glbCrawl)),
+        // Upper Floor 3 — Sky Citadel Boss Deck (y top=11.3) (5)
+        new Zombi(makeZombieOpts("mutant-f3-boss", "mutant", "mutant", { x: 29.6, y: 11.5, z: 48 }, glbMutant)),
+        new Zombi(makeZombieOpts("zombi-cap-f3-0", "zombie-cap", "zombie", { x: 22.5, y: 11.5, z: 44 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-cap-f3-1", "zombie-cap", "zombie", { x: 36.5, y: 11.5, z: 44 }, glbCap)),
+        new Zombi(makeZombieOpts("zombi-crawl-f3-0", "zombi-crawl1", "zombie-crawl", { x: 25, y: 11.4, z: 52.5 }, glbCrawl)),
+        new Zombi(makeZombieOpts("zombi-crawl-f3-1", "zombi-crawl1", "zombie-crawl", { x: 34.5, y: 11.4, z: 52.5 }, glbCrawl))
       ];
       const light = app2.lightContainer[0];
-      light.setPosition(0, 75, -10);
-      light.setIntensity(24);
+      light.setPosition(12, 85, 16);
+      light.setIntensity(26);
+      app2.UI?.refreshVolTexProjMatrix?.();
       app2.cameras.firstPersonCamera.movementSpeed = 0.066;
       app2.cameras.firstPersonCamera.jumpForce = 0.13;
       app2.cameras.firstPersonCamera.setPosition(0, 3, 20.6);
@@ -51972,6 +53150,12 @@ Signal: ${signalUrl}`;
         onHitscanHit: (hitPoint, normal, reflect, entry) => {
           const z = app2.zombies.find((item) => item.name === entry.id);
           if (z && entry.group) {
+            if (z.archetype === "mutant" && z.zombie_bodies?.[0]?.position) {
+              const zp = z.zombie_bodies[0].position;
+              const missXZ = Math.hypot(zp.x - hitPoint.x, zp.z - hitPoint.z);
+              const jumpedOver = (z._jumpOffsetY || 0) > 1 && zp.y > hitPoint.y + 0.6;
+              if (missXZ > 1.25 || jumpedOver) return;
+            }
             if (entry.group === "enemy") damageZombie(z, 6);
             if (entry.group === "zombi_head") damageZombie(z, 12);
           }

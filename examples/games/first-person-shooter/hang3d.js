@@ -12,6 +12,7 @@ import {uploadGLBModel} from '../../../src/engine/loaders/webgpu-gltf.js';
 import {Player} from '../../../src/engine/plugin/player-object/player.js';
 import {activateNet2} from '../../../src/engine/networking/net.js';
 import {mapParams} from './table-params.js';
+import {createPublicChat, sanitizeChatMessage, sanitizeChatName} from './chat.js';
 
 /**
  *
@@ -47,7 +48,8 @@ export var loadHang3d = function() {
     canvasSize: 'fullscreen',
     fastRender: 0.9,
     render: 'culling',
-    cullingRange: 1300,
+    cullingRange: 1500,
+    GPUCullingRad: 400,
     dontUsePhysics: true,
     MAX_SPOTLIGHTS: 1,
     MAX_BONES: 0,
@@ -82,58 +84,149 @@ export var loadHang3d = function() {
 
     app.UI = new hang3dUI();
 
-    // Crosshair
-    MobileDOM.addButton("T", () => {}, undefined, {
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 41 : 46.5,
-      bottom: isMobile() === true ? 40 : 42.5,
-      color: 'black',
-      size: innerHeight / 10
+    const mobile = isMobile() === true;
+
+    // Crosshair (exact viewport center, never intercepts touch aiming)
+    const crosshairBtn = MobileDOM.addButton('+', () => {}, undefined, {
+      left: 50,
+      bottom: 50,
+      color: 'rgba(0, 255, 255, 0.9)',
+      size: mobile ? 34 : 40,
+      fontSize: mobile ? '24px' : '28px',
+      borderRadius: '50%'
+    });
+    Object.assign(crosshairBtn.style, {
+      left: '50%',
+      top: '50%',
+      bottom: 'auto',
+      transform: 'translate(-50%, -50%)',
+      background: 'transparent',
+      border: '2px solid rgba(0, 255, 255, 0.55)',
+      boxShadow: '0 0 8px rgba(0, 255, 255, 0.35)',
+      textShadow: '0 0 6px #000',
+      lineHeight: '1',
+      pointerEvents: 'none',
+      zIndex: '9990'
     });
 
     app.energy = MobileDOM.addProgressBar({
-      width: innerWidth / 3,
-      height: 30,
-      size: innerWidth / 3,
+      width: mobile ? Math.max(160, window.innerWidth - 20) : Math.round(innerWidth / 3),
+      height: mobile ? 12 : 22,
+      size: mobile ? 120 : Math.round(innerWidth / 3),
       bottom: 82.5,
       left: 33,
       color: '#00bcd4'
     });
+    Object.assign(app.energy.style, mobile ? {
+      top: 'calc(max(8px, env(safe-area-inset-top)) + 74px)',
+      bottom: 'auto',
+      left: 'max(10px, env(safe-area-inset-left))',
+      right: 'max(10px, env(safe-area-inset-right))',
+      width: 'auto',
+      height: '12px',
+      borderRadius: '6px',
+      pointerEvents: 'none',
+      zIndex: '9995'
+    } : {
+      top: '62px',
+      bottom: 'auto',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      width: 'min(360px, 34vw)',
+      height: '20px',
+      borderRadius: '8px',
+      pointerEvents: 'none',
+      zIndex: '9995'
+    });
     app.energy.setValue(100);
 
-    MobileDOM.addButton("Kills 0", () => {}, undefined, {
-      id: 'player-status',
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 2 : 15,
-      bottom: 85,
-      color: 'red',
-      size: innerHeight / 10
-    });
-    const timeNode = document.createTextNode('');
-    byId('player-status').appendChild(timeNode);
+    const statusBadgeStyle = (accent, desktopOffsetPx) => mobile ? {
+      top: 'calc(max(8px, env(safe-area-inset-top)) + 94px)',
+      bottom: 'auto',
+      width: 'auto',
+      height: 'auto',
+      minWidth: '64px',
+      padding: '4px 8px',
+      fontSize: '11px',
+      fontWeight: '700',
+      lineHeight: '1.1',
+      background: 'rgba(8, 12, 18, 0.72)',
+      border: `1px solid ${accent}`,
+      borderRadius: '6px',
+      pointerEvents: 'none',
+      whiteSpace: 'nowrap',
+      zIndex: '9995'
+    } : {
+      top: '90px',
+      bottom: 'auto',
+      left: `calc(50% + ${desktopOffsetPx}px)`,
+      transform: 'translateX(-50%)',
+      width: 'auto',
+      height: 'auto',
+      minWidth: '88px',
+      padding: '4px 10px',
+      fontSize: '12px',
+      fontWeight: '700',
+      lineHeight: '1.1',
+      background: 'rgba(8, 12, 18, 0.68)',
+      border: `1px solid ${accent}`,
+      borderRadius: '6px',
+      pointerEvents: 'none',
+      whiteSpace: 'nowrap',
+      zIndex: '9995'
+    };
 
-    MobileDOM.addButton("Ammo 100", () => {}, undefined, {
+    const killsBtn = MobileDOM.addButton("Kills 0", () => {}, undefined, {
+      id: 'player-status',
+      left: 2,
+      bottom: 85,
+      color: '#ff5252',
+      size: 64
+    });
+    Object.assign(killsBtn.style, statusBadgeStyle('rgba(255, 82, 82, 0.55)', -110));
+    if(mobile) killsBtn.style.left = 'max(10px, env(safe-area-inset-left))';
+    const timeNode = document.createTextNode('');
+    killsBtn.appendChild(timeNode);
+
+    const ammoBtn = MobileDOM.addButton("Ammo 100", () => {}, undefined, {
       id: 'player-ammo',
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 23.5 : 25,
+      left: 50,
       bottom: 85,
       color: '#ffeb3b',
-      size: innerHeight / 10
+      size: 64
     });
+    Object.assign(ammoBtn.style, statusBadgeStyle('rgba(255, 235, 59, 0.55)', 0));
+    if(mobile) {
+      ammoBtn.style.left = '50%';
+      ammoBtn.style.transform = 'translateX(-50%)';
+    }
 
-    MobileDOM.addButton("Armor NO", () => {}, undefined, {
+    const armorBtn = MobileDOM.addButton("Armor NO", () => {}, undefined, {
       id: 'player-armor',
-      image: "./res/textures/shooter/s.webp",
-      left: isMobile() === true ? 44.5 : 35,
+      left: 80,
       bottom: 85,
       color: '#6cff3b',
-      size: innerHeight / 10
+      size: 64
     });
+    Object.assign(armorBtn.style, statusBadgeStyle('rgba(108, 255, 59, 0.55)', 110));
+    if(mobile) {
+      armorBtn.style.left = 'auto';
+      armorBtn.style.right = 'max(10px, env(safe-area-inset-right))';
+    }
 
     app.player = new Player({
       name: 'Samanta',
       typeOfController: 'fps',
       onEnergyChange: (val) => app.energy.setValue(val)
+    });
+
+    // Secret hotkey: Shift+H toggles 100% immunity (no damage)
+    window.addEventListener('keydown', (e) => {
+      if(e.repeat || !e.shiftKey || e.code !== 'KeyH') return;
+      const tag = e.target?.tagName;
+      if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      app.player.immune = !app.player.immune;
+      console.log(`[Hang3D] Immunity: ${app.player.immune ? 'ON' : 'OFF'}`);
     });
 
     const cam = app.getCamera();
@@ -172,6 +265,7 @@ export var loadHang3d = function() {
     let netButton = null;
     let netDisconnectBtn = null;
     let netConnecting = false;
+    let chatUI = null;
     let meshesRef = null;
     let glbSoldierRef = null;
 
@@ -549,7 +643,7 @@ export var loadHang3d = function() {
       }
 
       if(msg.type === 'h3d-zombie-attack' && msg.v === 1) {
-        if(msg.targetId === getLocalPeerId() && !app.player?.isDead) {
+        if(msg.targetId === getLocalPeerId() && !app.player?.isDead && !app.player?.immune) {
           const dmg = Number(msg.damage);
           if(Number.isFinite(dmg) && dmg > 0 && dmg <= 100) {
             app.matrixSounds.play('zombie2');
@@ -564,6 +658,14 @@ export var loadHang3d = function() {
         app.matrixSounds.play('shot');
         const shooter = remotePlayers.get(peerId);
         if(shooter) shooter.muzzleUntil = performance.now() + 90;
+        return;
+      }
+
+      if(msg.type === 'h3d-chat' && msg.v === 1) {
+        const text = sanitizeChatMessage(msg.text);
+        if(!text) return;
+        const sender = sanitizeChatName(msg.name || peerId.slice(0, 8));
+        chatUI?.pushMessage(sender, text, false);
       }
     };
 
@@ -572,10 +674,12 @@ export var loadHang3d = function() {
       netConnecting = false;
       startNetTimers();
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
 
     const handlePeerReady = () => {
       updatePeerLabel();
+      chatUI?.updateStatus();
       publishLocalPose();
       publishZombieSnapshot();
     };
@@ -583,6 +687,7 @@ export var loadHang3d = function() {
     const handlePeerLeft = (event) => {
       parkRemotePlayer(String(event.detail?.connectionId || ''));
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
 
     const handleNetLeft = () => {
@@ -590,6 +695,7 @@ export var loadHang3d = function() {
       stopNetTimers();
       remotePlayers.forEach((_, id) => parkRemotePlayer(id));
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
 
     const handleNetDisconnected = () => {
@@ -597,6 +703,7 @@ export var loadHang3d = function() {
       stopNetTimers();
       remotePlayers.forEach((_, id) => parkRemotePlayer(id));
       updatePeerLabel();
+      chatUI?.updateStatus();
     };
 
     addEventListener('webrtc-message', handleNetMessage);
@@ -646,8 +753,8 @@ export var loadHang3d = function() {
     netHud = document.createElement('div');
     Object.assign(netHud.style, {
       position: 'fixed',
-      left: isMobile() ? '10px' : '16px',
-      top: isMobile() ? '10px' : '12px',
+      left: mobile ? 'max(10px, env(safe-area-inset-left))' : '16px',
+      top: mobile ? 'max(8px, env(safe-area-inset-top))' : '12px',
       zIndex: '10000',
       display: 'flex',
       alignItems: 'stretch',
@@ -730,6 +837,29 @@ export var loadHang3d = function() {
     netHud.appendChild(netButton);
     netHud.appendChild(netDisconnectBtn);
     updatePeerLabel();
+
+    chatUI = createPublicChat({
+      getNetInfo: () => ({
+        connected: Boolean(getLocalPeerId()),
+        peers: app.net?.getPeers?.().length || 0
+      }),
+      onSend: (text) => {
+        const clean = sanitizeChatMessage(text);
+        if(!clean) return false;
+        const sender = sanitizeChatName(getShortPeerId() || app.player?.name || 'You');
+        chatUI.pushMessage(sender, clean, true);
+        if(getLocalPeerId() && app.net?.send) {
+          app.net.send({
+            type: 'h3d-chat',
+            v: 1,
+            room: app.net.sessionName,
+            name: sender,
+            text: clean
+          });
+        }
+        return true;
+      }
+    });
 
     const hideBroadcastPanel = () => {
       const panel = document.getElementById('matrix-net');
@@ -835,25 +965,71 @@ export var loadHang3d = function() {
       meshesRef = m;
 
       if(isMobile() === true) {
-        MobileDOM.addButton("FIRE", () => {
-          fire();
-        }, undefined, {
-          width: '30px',
-          height: '30px',
-          image: "./res/textures/shooter/s.webp",
-          color: 'red',
-          left: 60,
-          bottom: 20,
-          size: innerHeight / 10
-        }, () => {
-          if(preventFire === false) {
-            preventFire = true;
-            fire();
-            setTimeout(() => {preventFire = false;}, 350);
+        // Show and configure the engine's own MobileDOM WASD pad on bottom-left (classic FPS thumb layout)
+        const layoutMobileControls = () => {
+          const pad = byId('mobileControls');
+          if(!pad) return;
+          const minDim = Math.min(window.innerWidth, window.innerHeight);
+          const padBtnSize = Math.max(46, Math.min(58, Math.floor((minDim - 48) / 6.2)));
+          Object.assign(pad.style, {
+            display: 'grid',
+            visibility: 'visible',
+            pointerEvents: 'auto',
+            left: 'max(12px, env(safe-area-inset-left))',
+            right: 'auto',
+            bottom: 'max(14px, env(safe-area-inset-bottom))',
+            width: `${padBtnSize * 3 + 8}px`,
+            gridTemplateColumns: `repeat(3, ${padBtnSize}px)`,
+            gridTemplateRows: `repeat(2, ${padBtnSize}px)`,
+            gap: '4px',
+            zIndex: '9998'
+          });
+          Array.from(pad.children).forEach((btn) => {
+            btn.style.width = `${padBtnSize}px`;
+            btn.style.height = `${padBtnSize}px`;
+            btn.style.fontSize = `${Math.round(padBtnSize * 0.4)}px`;
+            btn.style.borderRadius = `${Math.round(padBtnSize * 0.22)}px`;
+            btn.style.color = '#ffffff';
+            btn.style.border = '2px solid rgba(0, 255, 255, 0.55)';
+            btn.style.background = 'rgba(10, 16, 24, 0.52)';
+          });
+        };
+        layoutMobileControls();
+
+        let fireHoldTimer = null;
+        const stopFireHold = () => {
+          if(fireHoldTimer !== null) {
+            clearInterval(fireHoldTimer);
+            fireHoldTimer = null;
           }
+        };
+        const fireBtn = MobileDOM.addButton("FIRE", () => {
+          fire();
+          stopFireHold();
+          fireHoldTimer = setInterval(() => fire(), 190);
+        }, stopFireHold, {
+          id: 'mobile-fire-btn',
+          width: 78,
+          height: 78,
+          fontSize: '14px',
+          color: '#ffdddd',
+          borderRadius: '50%',
+          left: 75,
+          bottom: 4
+        });
+        Object.assign(fireBtn.style, {
+          left: 'auto',
+          right: 'max(14px, env(safe-area-inset-right))',
+          bottom: 'max(18px, env(safe-area-inset-bottom))',
+          background: 'rgba(220, 38, 38, 0.55)',
+          border: '2px solid rgba(255, 90, 90, 0.9)',
+          boxShadow: '0 0 16px rgba(255, 50, 50, 0.35)',
+          fontWeight: '700',
+          letterSpacing: '1px',
+          zIndex: '9998'
         });
 
-        MobileDOM.addButton("JUMP", () => {
+        const jumpBtn = MobileDOM.addButton("JUMP", () => {
           if(app.collisionSystem?._onGround) {
             app.collisionSystem._gravityAcc = cam.jumpForce ?? 0.13;
             app.collisionSystem._onGround = false;
@@ -861,32 +1037,38 @@ export var loadHang3d = function() {
             cam._dirtyAngle = true;
           }
         }, undefined, {
-          width: '30px',
-          height: '30px',
-          image: "./res/textures/shooter/s.webp",
-          color: 'red',
-          left: 80,
-          bottom: 20,
-          size: innerHeight / 10
+          id: 'mobile-jump-btn',
+          width: 60,
+          height: 60,
+          fontSize: '12px',
+          color: '#ccffff',
+          borderRadius: '50%',
+          left: 55,
+          bottom: 4
+        });
+        Object.assign(jumpBtn.style, {
+          left: 'auto',
+          right: 'calc(max(14px, env(safe-area-inset-right)) + 90px)',
+          bottom: 'max(22px, env(safe-area-inset-bottom))',
+          background: 'rgba(0, 188, 212, 0.38)',
+          border: '2px solid rgba(0, 255, 255, 0.75)',
+          boxShadow: '0 0 12px rgba(0, 255, 255, 0.25)',
+          fontWeight: '700',
+          letterSpacing: '0.6px',
+          zIndex: '9998'
         });
 
-        MobileDOM.addButton("FIRE", () => {
-          fire();
-        }, undefined, {
-          width: '30px',
-          height: '30px',
-          image: "./res/textures/shooter/s.webp",
-          color: 'red',
-          left: 10,
-          bottom: 20,
-          size: innerHeight / 10
-        }, () => {
-          if(preventFire === false) {
-            preventFire = true;
-            fire();
-            setTimeout(() => {preventFire = false;}, 210);
+        const syncMobileViewport = () => {
+          if(app.canvas) {
+            app.canvas.style.width = `${window.innerWidth}px`;
+            app.canvas.style.height = `${window.innerHeight}px`;
           }
-        });
+          cam.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+          cam.setProjection((2 * Math.PI) / 5, cam.aspect, 0.3, 200);
+          layoutMobileControls();
+        };
+        window.addEventListener('resize', syncMobileViewport);
+        window.addEventListener('orientationchange', () => setTimeout(syncMobileViewport, 150));
       }
 
       // ─── Complex Interconnected Map (using core MapCreator) ───
@@ -1073,6 +1255,120 @@ export var loadHang3d = function() {
         roofLevels: true
       });
 
+      // 7. Vertical Expansion: 3 Connected Upper Floors above Start Room
+      // Extends existing stairs_up (top at x=-6, y=2.8, z=9.2) straight up to Floor 1
+      mc.createStairs({
+        origin: {x: -6, y: 2.8, z: 9.2},
+        axis: 'z',
+        steps: 4,
+        stepW: 4.8,
+        stepH: 0.35,
+        stepD: 0.9,
+        walls: true,
+        uvShema: [4, 4],
+        tag: 'stairs_to_floor1'
+      });
+
+      // Landing bridge flush with stairs_to_floor1 top (4.2) and sky_floor_1 floor (top 4.3)
+      mc._block(
+        mc._id('sky_f1_landing'),
+        {x: -3.2, y: 4.175, z: 13.3},
+        [10.8, 0.25, 2.2],
+        mc._floorTex, 'standard', true, 0.1, 'floor', [4, 2]
+      );
+      mc._block(
+        mc._id('sky_f1_guard_n'),
+        {x: -0.6, y: 4.85, z: 12.15},
+        [5.6, 1.1, 0.25],
+        mc._wallTex, 'standard', true, 0.3
+      );
+      mc._block(
+        mc._id('sky_f1_guard_e'),
+        {x: 2.25, y: 4.85, z: 12.9},
+        [0.25, 1.1, 1.6],
+        mc._wallTex, 'standard', true, 0.3
+      );
+      // Landing support columns (clear of main_arena doorways)
+      mc._block(mc._id('sky_f1_land_col'), {x: -8.2, y: 2.025, z: 12.6}, [0.55, 4.05, 0.55], mc._wallTex, 'standard', true, 0.4);
+      mc._block(mc._id('sky_f1_land_col'), {x: -3.8, y: 2.025, z: 12.6}, [0.55, 4.05, 0.55], mc._wallTex, 'standard', true, 0.4);
+
+      // Floor 1 — Overlook Deck directly above start_room (floor top y=4.3)
+      mc.createFightArena({
+        origin: {x: 0, y: 4.2, z: 20.6},
+        width: 22, depth: 14,
+        wallHeight: 3.2,
+        pillars: 4, pillarH: 3.2,
+        covers: 4,
+        roof: false,
+        doors: ['-z', '+x'],
+        uvShema: [8, 6],
+        tag: 'sky_floor_1'
+      });
+      mc._block(mc._id('sky_f1_col'), {x: -10.5, y: 2.05, z: 16.2}, [0.65, 4.1, 0.65], mc._wallTex, 'standard', true, 0.4);
+      mc._block(mc._id('sky_f1_col'), {x: 10.5, y: 2.05, z: 16.2}, [0.65, 4.1, 0.65], mc._wallTex, 'standard', true, 0.4);
+      mc._block(mc._id('sky_f1_col'), {x: -10.5, y: 2.05, z: 27.0}, [0.65, 4.1, 0.65], mc._wallTex, 'standard', true, 0.4);
+      mc._block(mc._id('sky_f1_col'), {x: 10.5, y: 2.05, z: 27.0}, [0.65, 4.1, 0.65], mc._wallTex, 'standard', true, 0.4);
+
+      // Stair F1 -> F2 (+X climb: x=10.8..18.8, y=4.3..7.8)
+      mc.createStairs({
+        origin: {x: 10.8, y: 4.3, z: 20.6},
+        axis: 'x',
+        steps: 10,
+        stepW: 4.2,
+        stepH: 0.35,
+        stepD: 0.8,
+        walls: true,
+        uvShema: [4, 6],
+        tag: 'stairs_f1_to_f2'
+      });
+
+      // Floor 2 — Sky Bridge Deck above south_watch_room (floor top y=7.8)
+      mc.createFightArena({
+        origin: {x: 29.6, y: 7.7, z: 20.6},
+        width: 22, depth: 14,
+        wallHeight: 3.2,
+        pillars: 4, pillarH: 3.2,
+        covers: 5,
+        roof: false,
+        doors: ['-x', '+z'],
+        uvShema: [8, 6],
+        tag: 'sky_floor_2'
+      });
+      mc._block(mc._id('sky_f2_col'), {x: 19.2, y: 3.8, z: 14.2}, [0.75, 7.6, 0.75], mc._wallTex, 'standard', true, 0.5);
+      mc._block(mc._id('sky_f2_col'), {x: 40.0, y: 3.8, z: 14.2}, [0.75, 7.6, 0.75], mc._wallTex, 'standard', true, 0.5);
+      mc._block(mc._id('sky_f2_col'), {x: 19.2, y: 3.8, z: 27.0}, [0.75, 7.6, 0.75], mc._wallTex, 'standard', true, 0.5);
+      mc._block(mc._id('sky_f2_col'), {x: 40.0, y: 3.8, z: 27.0}, [0.75, 7.6, 0.75], mc._wallTex, 'standard', true, 0.5);
+
+      // Stair F2 -> F3 (+Z climb: z=27.4..35.4, y=7.8..11.3)
+      mc.createStairs({
+        origin: {x: 29.6, y: 7.8, z: 27.4},
+        axis: 'z',
+        steps: 10,
+        stepW: 4.4,
+        stepH: 0.35,
+        stepD: 0.8,
+        walls: true,
+        uvShema: [4, 6],
+        tag: 'stairs_f2_to_f3'
+      });
+
+      // Floor 3 — Sky Citadel Boss Deck (floor top y=11.3)
+      mc.createFightArena({
+        origin: {x: 29.6, y: 11.2, z: 46.2},
+        width: 24, depth: 22,
+        wallHeight: 3.2,
+        pillars: 4, pillarH: 3.6,
+        covers: 6,
+        roof: false,
+        doors: ['-z'],
+        uvShema: [8, 8],
+        tag: 'sky_floor_3'
+      });
+      mc._block(mc._id('sky_f3_col'), {x: 18.4, y: 5.55, z: 36.0}, [0.85, 11.1, 0.85], mc._wallTex, 'standard', true, 0.55);
+      mc._block(mc._id('sky_f3_col'), {x: 40.8, y: 5.55, z: 36.0}, [0.85, 11.1, 0.85], mc._wallTex, 'standard', true, 0.55);
+      mc._block(mc._id('sky_f3_col'), {x: 18.4, y: 5.55, z: 56.4}, [0.85, 11.1, 0.85], mc._wallTex, 'standard', true, 0.55);
+      mc._block(mc._id('sky_f3_col'), {x: 40.8, y: 5.55, z: 56.4}, [0.85, 11.1, 0.85], mc._wallTex, 'standard', true, 0.55);
+
       app.gameMap = mc;
 
       // ─── Load GLB Models (verified animation sets) ───
@@ -1136,38 +1432,67 @@ export var loadHang3d = function() {
       });
 
       app.zombies = [
-        // Main Arena — walkers + crawlers (both GLB models use verified 'crawl' clip!)
+        // Main Arena — walkers + crawlers (9)
         new Zombi(makeZombieOpts('zombi-cap0', 'zombie-cap', 'zombie', {x: 0, y: 0.2, z: -8}, glbCap)),
         new Zombi(makeZombieOpts('zombi-cap1', 'zombie-cap', 'zombie', {x: -6.5, y: 0.2, z: -10}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap2', 'zombie-cap', 'zombie', {x: 10.5, y: 0.2, z: -7.5}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap3', 'zombie-cap', 'zombie', {x: -11.0, y: 0.2, z: -2.0}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap4', 'zombie-cap', 'zombie', {x: 9.0, y: 0.2, z: 7.5}, glbCap)),
         new Zombi(makeZombieOpts('zombi-cap-crawl0', 'zombie-cap', 'zombie-crawl', {x: 6.0, y: 0.1, z: -5.5}, glbCap)),
         new Zombi(makeZombieOpts('zombi-crawl0', 'zombi-crawl1', 'zombie-crawl', {x: 4.5, y: 0.1, z: -11}, glbCrawl)),
         new Zombi(makeZombieOpts('zombi-crawl1', 'zombi-crawl1', 'zombie-crawl', {x: -2.0, y: 0.1, z: -12}, glbCrawl)),
+        new Zombi(makeZombieOpts('zombi-crawl2', 'zombi-crawl1', 'zombie-crawl', {x: 1.5, y: 0.1, z: -2.5}, glbCrawl)),
 
-        // East Bunker & Corridor
+        // East Bunker & Corridor (6)
         new Zombi(makeZombieOpts('zombi-cap-east0', 'zombie-cap', 'zombie', {x: 31, y: 0.2, z: 2}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap-east1', 'zombie-cap', 'zombie', {x: 36, y: 0.2, z: -3}, glbCap)),
         new Zombi(makeZombieOpts('zombi-crawl-east0', 'zombi-crawl1', 'zombie-crawl', {x: 28, y: 0.1, z: -4}, glbCrawl)),
         new Zombi(makeZombieOpts('zombi-crawl-east1', 'zombi-crawl1', 'zombie-crawl', {x: 35, y: 0.1, z: 5}, glbCrawl)),
         new Zombi(makeZombieOpts('zombi-cap-east-crawl', 'zombie-cap', 'zombie-crawl', {x: 33, y: 0.1, z: -20}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-crawl-east2', 'zombi-crawl1', 'zombie-crawl', {x: 22, y: 0.1, z: -34}, glbCrawl)),
 
-        // North Crypt Arena — Mutant boss + walkers + crawlers
+        // North Crypt Arena — Mutant boss + walkers + crawlers (6)
         new Zombi(makeZombieOpts('mutant-crypt0', 'mutant', 'mutant', {x: 0, y: 0.2, z: -36}, glbMutant)),
         new Zombi(makeZombieOpts('zombi-cap-crypt0', 'zombie-cap', 'zombie', {x: 6, y: 0.2, z: -32}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap-crypt1', 'zombie-cap', 'zombie', {x: -7, y: 0.2, z: -35}, glbCap)),
         new Zombi(makeZombieOpts('zombi-crawl-crypt0', 'zombi-crawl1', 'zombie-crawl', {x: -5, y: 0.1, z: -31}, glbCrawl)),
         new Zombi(makeZombieOpts('zombi-crawl-crypt1', 'zombi-crawl1', 'zombie-crawl', {x: 4, y: 0.1, z: -39}, glbCrawl)),
+        new Zombi(makeZombieOpts('zombi-crawl-crypt2', 'zombi-crawl1', 'zombie-crawl', {x: 0, y: 0.1, z: -27}, glbCrawl)),
 
-        // South-East Watchtower
+        // South-East Watchtower & Tunnel (2)
         new Zombi(makeZombieOpts('zombi-crawl-watch0', 'zombi-crawl1', 'zombie-crawl', {x: 33, y: 0.1, z: 20.6}, glbCrawl)),
+        new Zombi(makeZombieOpts('zombi-cap-watch0', 'zombie-cap', 'zombie', {x: 18, y: 0.2, z: 20.6}, glbCap)),
 
-        // West Entry Tunnel & Multi-Level Maze
+        // West Entry Tunnel & Multi-Level Maze (5)
         new Zombi(makeZombieOpts('zombi-cap-tunnel0', 'zombie-cap', 'zombie', {x: -25, y: 0.2, z: 0}, glbCap)),
         new Zombi(makeZombieOpts('zombi-c-maze0', 'zombi-crawl1', 'zombie-crawl', {x: -44.79, y: 1.1, z: -0.29}, glbCrawl)),
         new Zombi(makeZombieOpts('zombi-c-maze1', 'zombi-crawl1', 'zombie-crawl', {x: -44.14, y: 1.1, z: -21.38}, glbCrawl)),
         new Zombi(makeZombieOpts('zombi-c-maze2', 'zombi-crawl1', 'zombie-crawl', {x: -57.5, y: -2.5, z: -12.0}, glbCrawl)),
+        new Zombi(makeZombieOpts('zombi-cap-maze0', 'zombie-cap', 'zombie', {x: -50.0, y: -2.5, z: -8.0}, glbCap)),
+
+        // Upper Floor 1 — Overlook Deck above Start Room (y top=4.3) (4)
+        new Zombi(makeZombieOpts('zombi-cap-f1-0', 'zombie-cap', 'zombie', {x: -4.0, y: 4.5, z: 21.5}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap-f1-1', 'zombie-cap', 'zombie', {x: 5.0, y: 4.5, z: 18.5}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-crawl-f1-0', 'zombi-crawl1', 'zombie-crawl', {x: 1.0, y: 4.4, z: 24.5}, glbCrawl)),
+        new Zombi(makeZombieOpts('zombi-crawl-f1-1', 'zombi-crawl1', 'zombie-crawl', {x: 7.5, y: 4.4, z: 22.0}, glbCrawl)),
+
+        // Upper Floor 2 — Sky Bridge Deck (y top=7.8) (3)
+        new Zombi(makeZombieOpts('mutant-f2-0', 'mutant', 'mutant', {x: 31.0, y: 8.0, z: 20.6}, glbMutant)),
+        new Zombi(makeZombieOpts('zombi-cap-f2-0', 'zombie-cap', 'zombie', {x: 24.5, y: 8.0, z: 18.0}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-crawl-f2-0', 'zombi-crawl1', 'zombie-crawl', {x: 34.5, y: 7.9, z: 24.0}, glbCrawl)),
+
+        // Upper Floor 3 — Sky Citadel Boss Deck (y top=11.3) (5)
+        new Zombi(makeZombieOpts('mutant-f3-boss', 'mutant', 'mutant', {x: 29.6, y: 11.5, z: 48.0}, glbMutant)),
+        new Zombi(makeZombieOpts('zombi-cap-f3-0', 'zombie-cap', 'zombie', {x: 22.5, y: 11.5, z: 44.0}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-cap-f3-1', 'zombie-cap', 'zombie', {x: 36.5, y: 11.5, z: 44.0}, glbCap)),
+        new Zombi(makeZombieOpts('zombi-crawl-f3-0', 'zombi-crawl1', 'zombie-crawl', {x: 25.0, y: 11.4, z: 52.5}, glbCrawl)),
+        new Zombi(makeZombieOpts('zombi-crawl-f3-1', 'zombi-crawl1', 'zombie-crawl', {x: 34.5, y: 11.4, z: 52.5}, glbCrawl)),
       ];
 
       const light = app.lightContainer[0];
-      light.setPosition(0, 75, -10);
-      light.setIntensity(24);
+      light.setPosition(12, 85, 16);
+      light.setIntensity(26);
+      app.UI?.refreshVolTexProjMatrix?.();
       app.cameras.firstPersonCamera.movementSpeed = 0.066;
       app.cameras.firstPersonCamera.jumpForce = 0.13;
       app.cameras.firstPersonCamera.setPosition(0, 3.0, 20.6);
@@ -1179,6 +1504,13 @@ export var loadHang3d = function() {
         onHitscanHit: (hitPoint, normal, reflect, entry) => {
           const z = app.zombies.find((item) => item.name === entry.id);
           if(z && entry.group) {
+            // Mutants can genuinely dodge or leap away from incoming projectiles mid-flight
+            if(z.archetype === 'mutant' && z.zombie_bodies?.[0]?.position) {
+              const zp = z.zombie_bodies[0].position;
+              const missXZ = Math.hypot(zp.x - hitPoint.x, zp.z - hitPoint.z);
+              const jumpedOver = (z._jumpOffsetY || 0) > 1.0 && zp.y > hitPoint.y + 0.6;
+              if(missXZ > 1.25 || jumpedOver) return;
+            }
             if(entry.group === 'enemy') damageZombie(z, 6);
             if(entry.group === 'zombi_head') damageZombie(z, 12);
           }

@@ -24,6 +24,7 @@ export class Player {
     this.armor = o.armor ?? false;
     this.kills = o.kills ?? 0;
     this.isDead = false;
+    this.immune = false;
     this.onEnergyChange = o.onEnergyChange || null;
     this._killTiersHit = new Set();
     this.attachEvents();
@@ -42,13 +43,14 @@ export class Player {
   }
 
   setEnergy(value) {
+    if(this.immune && value < this.energy) return;
     this.energy = Math.max(0, Math.min(this.maxEnergy, value));
     this.onEnergyChange?.(this.energy);
     if(this.energy <= 0) this.die();
   }
 
   takeDamage(amount) {
-    if(this.isDead) return;
+    if(this.isDead || this.immune) return;
     if(this.armor === true) {
       amount = amount * 0.75;
     }
@@ -68,6 +70,7 @@ export class Player {
   }
 
   die() {
+    if(this.immune) return;
     this.energy = 0;
     app.energy.setValue(0);
     if(this.isDead) return;
@@ -78,14 +81,21 @@ export class Player {
         mb.show(`${t.text} — ${this.kills} KILLS.`, undefined, 5000);
         this._killTiersHit.add(t.threshold);
         app.getCamera().removeKeyboard();
-        MobileDOM.addButton(`GAME OVER ${t.text} YOUR SCORE ${this.kills} kills.`, () => {
+        const goBtn = MobileDOM.addButton(`GAME OVER ${t.text} YOUR SCORE ${this.kills} kills.`, () => {
           location.reload()
         }, undefined, {
-          fontSize: 12,
-          size: isMobile() === true ? 200 : 240,
+          fontSize: '12px',
+          size: isMobile() === true ? 180 : 240,
           bottom: 40,
-          left: isMobile() === true ? 30 : 45,
+          left: 50,
           color: 'orangered',
+        });
+        Object.assign(goBtn.style, {
+          left: '50%',
+          transform: 'translateX(-50%)',
+          padding: '12px',
+          textAlign: 'center',
+          boxSizing: 'border-box'
         });
         if(document.pointerLockElement === app.canvas) {
           document.exitPointerLock()
