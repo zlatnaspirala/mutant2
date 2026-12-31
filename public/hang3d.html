@@ -13,12 +13,89 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" type="image/png" sizes="256x256" href="res/icons/512.webp" />
   <script src="./hacker-timer/hack-timer-worker.min.js"></script>
+  <style>
+    #h3d-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 24px;
+      background: radial-gradient(circle at center, #081820 0%, #000000 72%);
+      opacity: 1;
+      transition: opacity 0.35s ease;
+      box-sizing: border-box;
+    }
+    #h3d-loader.h3d-loader-hide {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #h3d-loader img {
+      max-width: min(72vw, 420px);
+      max-height: 48dvh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 0 18px rgba(0, 255, 255, 0.55)) contrast(1.08) brightness(1.05);
+      animation: h3dLogoPulse 1.6s ease-in-out infinite alternate;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    #h3d-loader-bar {
+      width: min(60vw, 260px);
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(0, 255, 255, 0.16);
+      overflow: hidden;
+      box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
+    }
+    #h3d-loader-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #00bcd4, #00ffff, #4dffb5);
+      box-shadow: 0 0 12px rgba(0, 255, 255, 0.8);
+      animation: h3dBarFill 2.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes h3dLogoPulse {
+      from {
+        transform: scale(0.96);
+        filter: drop-shadow(0 0 14px rgba(0, 255, 255, 0.4)) contrast(1.05) saturate(1.05);
+      }
+      to {
+        transform: scale(1.02);
+        filter: drop-shadow(0 0 30px rgba(0, 255, 255, 0.85)) contrast(1.15) brightness(1.14) saturate(1.25);
+      }
+    }
+    @keyframes h3dBarFill {
+      from { width: 0%; }
+      to { width: 100%; }
+    }
+  </style>
 </head>
 <body allow="autoplay" style="background:#000;touch-action:none;">
+  <div id="h3d-loader" aria-hidden="true">
+    <img src="./res/textures/shooter/hang3d.png" alt="Hang3D" />
+    <div id="h3d-loader-bar"><div id="h3d-loader-fill"></div></div>
+  </div>
+  <script>
+    (function() {
+      var loader = document.getElementById('h3d-loader');
+      if (!loader) return;
+      setTimeout(function() {
+        loader.classList.add('h3d-loader-hide');
+      }, 2650);
+      setTimeout(function() {
+        loader.remove();
+      }, 3000);
+    })();
+  </script>
   <div id="matrix-net" style="display:none !important;"></div>
   <div id="log" class="msg-box animate1"></div>
   <div id="msgBox" class="msg-box animate1" onclick="mb.copy()"></div>
-  <script type="module" src="./app.js?v=2.2.25"></script>
+  <script type="module" src="./app.js?v=2.2.29"></script>
   <script>
     document.addEventListener('touchstart', function(e) {
       if (e.touches.length > 1) e.preventDefault();

@@ -299,6 +299,7 @@ export function createPublicChat({getNetInfo, onSend}) {
       } else {
         panel.style.top = `${Math.round(rect.bottom + 8)}px`;
       }
+      window.dispatchEvent(new CustomEvent('topButtonsRepositioned'));
     }
   };
 

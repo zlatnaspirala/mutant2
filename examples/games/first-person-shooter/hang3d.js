@@ -13,6 +13,7 @@ import {Player} from '../../../src/engine/plugin/player-object/player.js';
 import {activateNet2} from '../../../src/engine/networking/net.js';
 import {mapParams} from './table-params.js';
 import {createPublicChat, sanitizeChatMessage, sanitizeChatName} from './chat.js';
+import {createAboutUI} from './about.js';
 
 /**
  *
@@ -214,23 +215,100 @@ export var loadHang3d = function() {
       armorBtn.style.right = 'max(10px, env(safe-area-inset-right))';
     }
 
+    const cam = app.getCamera();
+    let preventFire = false;
+    let publishLocalPose = null;
+    let respawnCountdownTimer = null;
+    let respawnSecondsLeft = 20;
+
+    const respawnBanner = document.createElement('div');
+    respawnBanner.id = 'player-respawn-banner';
+    Object.assign(respawnBanner.style, {
+      display: 'none',
+      position: 'fixed',
+      top: '50%',
+      left: '50%',
+      transform: 'translate(-50%, -50%)',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '8px',
+      padding: mobile ? '16px 20px' : '22px 32px',
+      background: 'rgba(22, 6, 12, 0.95)',
+      border: '2px solid #ff4444',
+      borderRadius: '12px',
+      boxShadow: '0 0 32px rgba(255, 68, 68, 0.55)',
+      color: '#ffffff',
+      fontFamily: "'Orbitron', system-ui, sans-serif",
+      textAlign: 'center',
+      zIndex: '10001',
+      pointerEvents: 'none',
+      userSelect: 'none',
+      boxSizing: 'border-box',
+      maxWidth: 'min(90vw, 420px)'
+    });
+    respawnBanner.innerHTML = `
+      <div style="font-size:${mobile ? '18px' : '22px'};font-weight:900;color:#ff5555;letter-spacing:2px;text-shadow:0 0 14px rgba(255,85,85,0.7);">YOU DIED</div>
+      <div id="respawn-countdown-text" style="font-size:${mobile ? '12px' : '14px'};color:#ffdddd;letter-spacing:0.8px;font-family:system-ui,sans-serif;">
+        Respawning back in map in <strong style="color:#ff6666;font-size:16px;">20s</strong>...
+      </div>
+      <div style="width:100%;height:5px;background:rgba(255,85,85,0.22);border-radius:4px;overflow:hidden;margin-top:4px;">
+        <div id="respawn-progress-fill" style="width:100%;height:100%;background:#ff4444;transition:width 1s linear;"></div>
+      </div>
+    `;
+    document.body.appendChild(respawnBanner);
+
+    const respawnPlayer = () => {
+      if(respawnCountdownTimer) {
+        clearInterval(respawnCountdownTimer);
+        respawnCountdownTimer = null;
+      }
+      respawnBanner.style.display = 'none';
+      app.player.respawn(true);
+      cam.setPosition(0, 3.0, 20.6);
+      app.collisionSystem.registerCamera(cam.position, 1.08);
+      app.collisionSystem._gravityAcc = 0;
+      app.collisionSystem._onGround = true;
+      cam._digital = 0;
+      cam._dirtyAngle = true;
+      if(typeof mb !== 'undefined' && mb?.show) {
+        mb.show('RESPAWNED! BACK IN THE MAP.', undefined, 3500);
+      }
+      if(typeof publishLocalPose === 'function') publishLocalPose();
+    };
+
+    const startPlayerRespawnTimer = () => {
+      if(respawnCountdownTimer) clearInterval(respawnCountdownTimer);
+      respawnSecondsLeft = 20;
+      cam._digital = 0;
+      document.exitPointerLock?.();
+      respawnBanner.style.display = 'flex';
+      const countEl = document.getElementById('respawn-countdown-text');
+      const fillEl = document.getElementById('respawn-progress-fill');
+      if(countEl) countEl.innerHTML = `Respawning back in map in <strong style="color:#ff6666;font-size:16px;">${respawnSecondsLeft}s</strong>...`;
+      if(fillEl) fillEl.style.width = '100%';
+
+      respawnCountdownTimer = setInterval(() => {
+        respawnSecondsLeft--;
+        if(countEl) countEl.innerHTML = `Respawning back in map in <strong style="color:#ff6666;font-size:16px;">${respawnSecondsLeft}s</strong>...`;
+        if(fillEl) fillEl.style.width = `${Math.max(0, (respawnSecondsLeft / 20) * 100)}%`;
+        if(respawnSecondsLeft <= 0) {
+          clearInterval(respawnCountdownTimer);
+          respawnCountdownTimer = null;
+          respawnPlayer();
+        }
+      }, 1000);
+    };
+
     app.player = new Player({
       name: 'Samanta',
       typeOfController: 'fps',
-      onEnergyChange: (val) => app.energy.setValue(val)
+      onEnergyChange: (val) => app.energy.setValue(val),
+      onDead: () => {
+        startPlayerRespawnTimer();
+        if(typeof publishLocalPose === 'function') publishLocalPose();
+      }
     });
-
-    // Secret hotkey: Shift+H toggles 100% immunity (no damage)
-    window.addEventListener('keydown', (e) => {
-      if(e.repeat || !e.shiftKey || e.code !== 'KeyH') return;
-      const tag = e.target?.tagName;
-      if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
-      app.player.immune = !app.player.immune;
-      console.log(`[Hang3D] Immunity: ${app.player.immune ? 'ON' : 'OFF'}`);
-    });
-
-    const cam = app.getCamera();
-    let preventFire = false;
 
     // ─── Multiplayer State (reuses core activateNet2 / NativeWebRTC / npm run dedicated) ───
     const remotePlayers = new Map();
@@ -269,7 +347,7 @@ export var loadHang3d = function() {
     let meshesRef = null;
     let glbSoldierRef = null;
 
-    const getLocalPeerId = () => (app.net?.id ? String(app.net.id) : null);
+    const getLocalPeerId = () => (app.net?.id && !app.net?.closed ? String(app.net.id) : null);
 
     const isZombieAuthority = () => {
       const localId = getLocalPeerId();
@@ -340,11 +418,11 @@ export var loadHang3d = function() {
         }
       };
 
-      if(!app.net) {
+      if(!app.net || app.net.closed) {
         applyStyle(false);
         setNetButtonLabel(
           netConnecting ? 'NET: CONNECTING...' : 'NET: CONNECT',
-          isMobile() ? `Room: ${room}` : (netConnecting ? `Room: ${room} · Joining...` : `Room: ${room} · Click to join co-op`),
+          mobile ? `Room: ${room}` : (netConnecting ? `Room: ${room} · Joining...` : `Room: ${room} · Click to join co-op`),
           `Multiplayer WebRTC Co-op\nRoom: ${room}\nSignal: ${signalUrl}\nClick to connect directly to the room.\nShare ?room=${room} to play together.`
         );
         return;
@@ -357,17 +435,17 @@ export var loadHang3d = function() {
         applyStyle(false);
         setNetButtonLabel(
           netConnecting ? 'NET: CONNECTING...' : 'NET: CONNECT',
-          isMobile() ? `Room: ${room}` : (netConnecting ? `Room: ${room} · Joining...` : `Room: ${room} · Click to join co-op`),
+          mobile ? `Room: ${room}` : (netConnecting ? `Room: ${room} · Joining...` : `Room: ${room} · Click to join co-op`),
           `Multiplayer WebRTC Co-op\nRoom: ${room}\nSignal: ${signalUrl}\nClick to connect directly to the room.\nShare ?room=${room} to play together.`
         );
         return;
       }
       applyStyle(true);
-      const label = peerCount > 0
-        ? `● CONNECTED · ${peerCount + 1}P (${role})`
-        : '● CONNECTED · HOST';
-      const info = isMobile()
-        ? `${room} · ${peerCount + 1}P`
+      const label = mobile
+        ? (peerCount > 0 ? `● ${peerCount + 1}P ${role}` : '● HOST')
+        : (peerCount > 0 ? `● CONNECTED · ${peerCount + 1}P (${role})` : '● CONNECTED · HOST');
+      const info = mobile
+        ? `${room}`
         : `${room} · ${role} · ID: ${shortId}`;
       const tooltip = `Connected to WebRTC Co-op\nRoom: ${room}\nRole: ${role}\nPlayers: ${peerCount + 1}\nPeer ID: ${localId}\nSignal: ${signalUrl}`;
       setNetButtonLabel(label, info, tooltip);
@@ -533,7 +611,7 @@ export var loadHang3d = function() {
       remotePlayerPool.push(remote);
     };
 
-    const publishLocalPose = () => {
+    publishLocalPose = () => {
       const net = app.net;
       if(!net?.id || !net.send || !cam?.position) return;
       net.send({
@@ -691,19 +769,11 @@ export var loadHang3d = function() {
     };
 
     const handleNetLeft = () => {
-      netConnecting = false;
-      stopNetTimers();
-      remotePlayers.forEach((_, id) => parkRemotePlayer(id));
-      updatePeerLabel();
-      chatUI?.updateStatus();
+      disconnectMultiplayer();
     };
 
     const handleNetDisconnected = () => {
-      netConnecting = false;
-      stopNetTimers();
-      remotePlayers.forEach((_, id) => parkRemotePlayer(id));
-      updatePeerLabel();
-      chatUI?.updateStatus();
+      disconnectMultiplayer();
     };
 
     addEventListener('webrtc-message', handleNetMessage);
@@ -751,14 +821,15 @@ export var loadHang3d = function() {
 
     // Top-left multiplayer HUD (Connect/Status button + Disconnect button when connected)
     netHud = document.createElement('div');
+    netHud.id = 'net-hud';
     Object.assign(netHud.style, {
       position: 'fixed',
-      left: mobile ? 'max(10px, env(safe-area-inset-left))' : '16px',
+      left: mobile ? 'max(8px, env(safe-area-inset-left))' : '16px',
       top: mobile ? 'max(8px, env(safe-area-inset-top))' : '12px',
       zIndex: '10000',
       display: 'flex',
       alignItems: 'stretch',
-      gap: '6px'
+      gap: '4px'
     });
 
     netButton = document.createElement('button');
@@ -768,7 +839,7 @@ export var loadHang3d = function() {
       flexDirection: 'column',
       alignItems: 'flex-start',
       gap: '2px',
-      padding: isMobile() ? '6px 10px' : '7px 12px',
+      padding: mobile ? '5px 8px' : '7px 12px',
       color: '#00ffff',
       background: 'rgba(10, 14, 20, 0.92)',
       border: '2px solid #00ffff',
@@ -776,14 +847,15 @@ export var loadHang3d = function() {
       boxShadow: '0 0 12px rgba(0, 255, 255, 0.2)',
       cursor: 'pointer',
       textAlign: 'left',
-      maxWidth: isMobile() ? '155px' : '240px',
+      maxWidth: mobile ? '106px' : '240px',
       fontFamily: "'Orbitron', system-ui, sans-serif",
-      letterSpacing: '0.6px'
+      letterSpacing: '0.6px',
+      boxSizing: 'border-box'
     });
 
     netButtonTitleEl = document.createElement('span');
     Object.assign(netButtonTitleEl.style, {
-      fontSize: isMobile() ? '10px' : '11px',
+      fontSize: mobile ? '9px' : '11px',
       fontWeight: '700',
       lineHeight: '1.15',
       color: '#00ffff',
@@ -792,7 +864,7 @@ export var loadHang3d = function() {
 
     netButtonInfoEl = document.createElement('span');
     Object.assign(netButtonInfoEl.style, {
-      fontSize: isMobile() ? '8px' : '9px',
+      fontSize: mobile ? '8px' : '9px',
       fontWeight: '500',
       lineHeight: '1.2',
       color: '#aefefe',
@@ -810,13 +882,13 @@ export var loadHang3d = function() {
 
     netDisconnectBtn = document.createElement('button');
     netDisconnectBtn.type = 'button';
-    netDisconnectBtn.textContent = isMobile() ? 'D' : 'DISCONNECT';
+    netDisconnectBtn.textContent = mobile ? 'D' : 'DISCONNECT';
     netDisconnectBtn.title = 'Disconnect from WebRTC multiplayer session';
     Object.assign(netDisconnectBtn.style, {
       display: 'none',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: isMobile() ? '0 10px' : '0 11px',
+      padding: mobile ? '0 8px' : '0 11px',
       color: '#ff6b6b',
       background: 'rgba(28, 10, 14, 0.92)',
       border: '2px solid #ff5555',
@@ -824,15 +896,20 @@ export var loadHang3d = function() {
       boxShadow: '0 0 10px rgba(255, 85, 85, 0.2)',
       cursor: 'pointer',
       fontFamily: "'Orbitron', system-ui, sans-serif",
-      fontSize: isMobile() ? '10px' : '10px',
+      fontSize: mobile ? '9px' : '10px',
       fontWeight: '700',
-      letterSpacing: '0.6px'
+      letterSpacing: '0.6px',
+      boxSizing: 'border-box',
+      minWidth: mobile ? '26px' : 'auto'
     });
-    netDisconnectBtn.addEventListener('click', (e) => {
+
+    const onDisconnect = (e) => {
       e.stopPropagation();
-      app.net?.leaveSession?.();
-      updatePeerLabel();
-    });
+      e.preventDefault();
+      disconnectMultiplayer();
+    };
+    netDisconnectBtn.addEventListener('click', onDisconnect);
+    netDisconnectBtn.addEventListener('pointerdown', onDisconnect);
 
     netHud.appendChild(netButton);
     netHud.appendChild(netDisconnectBtn);
@@ -860,6 +937,9 @@ export var loadHang3d = function() {
         return true;
       }
     });
+
+    const aboutUI = createAboutUI();
+    window.addEventListener('openAboutPopup', () => aboutUI?.open());
 
     const hideBroadcastPanel = () => {
       const panel = document.getElementById('matrix-net');
@@ -911,7 +991,24 @@ export var loadHang3d = function() {
       }
     };
 
-    netButton.addEventListener('click', () => {
+    const disconnectMultiplayer = () => {
+      stopNetTimers();
+      if(app.net) {
+        try {
+          app.net.leaveSession?.();
+        } catch(_) {}
+        app.net.id = null;
+        app.net.closed = true;
+        app.net = null;
+      }
+      netConnecting = false;
+      remotePlayers.forEach((_, id) => parkRemotePlayer(id));
+      updatePeerLabel();
+      chatUI?.updateStatus();
+      window.dispatchEvent(new CustomEvent('topButtonsRepositioned'));
+    };
+
+    const connectMultiplayer = () => {
       hideBroadcastPanel();
       if(getLocalPeerId() || netConnecting) return;
       netConnecting = true;
@@ -925,26 +1022,35 @@ export var loadHang3d = function() {
         });
       }
       triggerDirectJoin(0);
+    };
+
+    netButton.addEventListener('click', () => {
+      connectMultiplayer();
     });
     document.body.appendChild(netHud);
 
+    // Auto-connect to WebRTC multiplayer co-op room on launch
+    setTimeout(() => {
+      connectMultiplayer();
+    }, 350);
+
     app.multiplayer = {
       options: {...multiplayerDefaults},
+      connect: connectMultiplayer,
+      disconnect: disconnectMultiplayer,
+      leave: disconnectMultiplayer,
       isAuthority: isZombieAuthority,
       getPeers: () => app.net?.getPeers?.() || [],
-      leave: () => app.net?.leaveSession?.(),
       dispose: () => {
-        stopNetTimers();
+        disconnectMultiplayer();
         removeEventListener('webrtc-message', handleNetMessage);
         removeEventListener('net-ready', handleNetReady);
         removeEventListener('webrtc-peer-ready', handlePeerReady);
         removeEventListener('connectionDestroyed', handlePeerLeft);
         removeEventListener('net-left', handleNetLeft);
         removeEventListener('net-disconnected', handleNetDisconnected);
-        remotePlayers.forEach((_, id) => parkRemotePlayer(id));
         const idx = app.autoUpdate.indexOf(remotePlayerUpdater);
         if(idx !== -1) app.autoUpdate.splice(idx, 1);
-        app.net?.leaveSession?.();
         netHud?.remove();
       }
     };
@@ -965,18 +1071,24 @@ export var loadHang3d = function() {
       meshesRef = m;
 
       if(isMobile() === true) {
-        // Show and configure the engine's own MobileDOM WASD pad on bottom-left (classic FPS thumb layout)
+        // Show and configure the engine's MobileDOM WASD pad and action buttons with customizable layout
+        const getMobileLayout = () => localStorage.getItem('settingsMobileLayout') || 'standard';
+
         const layoutMobileControls = () => {
           const pad = byId('mobileControls');
+          const fireBtn = byId('mobile-fire-btn');
+          const jumpBtn = byId('mobile-jump-btn');
           if(!pad) return;
           const minDim = Math.min(window.innerWidth, window.innerHeight);
           const padBtnSize = Math.max(46, Math.min(58, Math.floor((minDim - 48) / 6.2)));
+          const isSwapped = getMobileLayout() === 'swapped';
+
           Object.assign(pad.style, {
             display: 'grid',
             visibility: 'visible',
             pointerEvents: 'auto',
-            left: 'max(12px, env(safe-area-inset-left))',
-            right: 'auto',
+            left: isSwapped ? 'auto' : 'max(12px, env(safe-area-inset-left))',
+            right: isSwapped ? 'max(12px, env(safe-area-inset-right))' : 'auto',
             bottom: 'max(14px, env(safe-area-inset-bottom))',
             width: `${padBtnSize * 3 + 8}px`,
             gridTemplateColumns: `repeat(3, ${padBtnSize}px)`,
@@ -993,8 +1105,25 @@ export var loadHang3d = function() {
             btn.style.border = '2px solid rgba(0, 255, 255, 0.55)';
             btn.style.background = 'rgba(10, 16, 24, 0.52)';
           });
+
+          if(fireBtn) {
+            Object.assign(fireBtn.style, {
+              left: isSwapped ? 'max(14px, env(safe-area-inset-left))' : 'auto',
+              right: isSwapped ? 'auto' : 'max(14px, env(safe-area-inset-right))',
+              bottom: 'max(18px, env(safe-area-inset-bottom))'
+            });
+          }
+
+          if(jumpBtn) {
+            Object.assign(jumpBtn.style, {
+              left: isSwapped ? 'calc(max(14px, env(safe-area-inset-left)) + 90px)' : 'auto',
+              right: isSwapped ? 'auto' : 'calc(max(14px, env(safe-area-inset-right)) + 90px)',
+              bottom: 'max(22px, env(safe-area-inset-bottom))'
+            });
+          }
         };
-        layoutMobileControls();
+
+        window.addEventListener('mobileLayoutChanged', layoutMobileControls);
 
         let fireHoldTimer = null;
         const stopFireHold = () => {
@@ -1018,9 +1147,6 @@ export var loadHang3d = function() {
           bottom: 4
         });
         Object.assign(fireBtn.style, {
-          left: 'auto',
-          right: 'max(14px, env(safe-area-inset-right))',
-          bottom: 'max(18px, env(safe-area-inset-bottom))',
           background: 'rgba(220, 38, 38, 0.55)',
           border: '2px solid rgba(255, 90, 90, 0.9)',
           boxShadow: '0 0 16px rgba(255, 50, 50, 0.35)',
@@ -1047,9 +1173,6 @@ export var loadHang3d = function() {
           bottom: 4
         });
         Object.assign(jumpBtn.style, {
-          left: 'auto',
-          right: 'calc(max(14px, env(safe-area-inset-right)) + 90px)',
-          bottom: 'max(22px, env(safe-area-inset-bottom))',
           background: 'rgba(0, 188, 212, 0.38)',
           border: '2px solid rgba(0, 255, 255, 0.75)',
           boxShadow: '0 0 12px rgba(0, 255, 255, 0.25)',
@@ -1057,6 +1180,8 @@ export var loadHang3d = function() {
           letterSpacing: '0.6px',
           zIndex: '9998'
         });
+
+        layoutMobileControls();
 
         const syncMobileViewport = () => {
           if(app.canvas) {

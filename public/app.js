@@ -2659,11 +2659,11 @@ var meLoader = {
     if (byId("loader")) document.body.removeChild(byId("loader"));
   }
 };
-var mb = {
+var mb2 = {
   root: () => byId("msgBox"),
   pContent: () => byId("not-content"),
   copy: function() {
-    navigator.clipboard.writeText(mb.root().children[0].innerText);
+    navigator.clipboard.writeText(mb2.root().children[0].innerText);
   },
   c: 0,
   ic: 0,
@@ -2671,8 +2671,8 @@ var mb = {
   setContent: function(content, t2) {
     var iMsg = document.createElement("div");
     iMsg.textContent = String(content);
-    iMsg.id = `msgbox-loc-${mb.c}`;
-    mb.root().appendChild(iMsg);
+    iMsg.id = `msgbox-loc-${mb2.c}`;
+    mb2.root().appendChild(iMsg);
     iMsg.classList.add("animate1");
     if (t2 == "ok") {
       iMsg.style = "font-family: stormfaze;color:white;padding:7px;margin:2px";
@@ -2683,12 +2683,12 @@ var mb = {
     }
   },
   kill: function() {
-    mb.root().remove();
+    mb2.root().remove();
   },
   show: function(content, t2, delay2 = 1e3) {
-    mb.setContent(content, t2);
-    mb.root().style.display = "block";
-    var loc2 = mb.c;
+    mb2.setContent(content, t2);
+    mb2.root().style.display = "block";
+    var loc2 = mb2.c;
     setTimeout(() => {
       byId(`msgbox-loc-${loc2}`).classList.remove("fadeInDown");
       byId(`msgbox-loc-${loc2}`).classList.add("fadeOut");
@@ -2696,27 +2696,27 @@ var mb = {
         byId(`msgbox-loc-${loc2}`).style.display = "none";
         byId(`msgbox-loc-${loc2}`).classList.remove("fadeOut");
         byId(`msgbox-loc-${loc2}`).remove();
-        mb.ic++;
-        if (mb.c == mb.ic) {
-          mb.root().style.display = "none";
+        mb2.ic++;
+        if (mb2.c == mb2.ic) {
+          mb2.root().style.display = "none";
         }
       }, delay2);
     }, 3 * delay2);
-    mb.c++;
+    mb2.c++;
   },
   error: function(content) {
-    if (mb.root() == null) return;
-    mb.root().classList.remove("success");
-    mb.root().classList.add("error");
-    mb.root().classList.add("fadeInDown");
-    mb.show(content, "err");
+    if (mb2.root() == null) return;
+    mb2.root().classList.remove("success");
+    mb2.root().classList.add("error");
+    mb2.root().classList.add("fadeInDown");
+    mb2.show(content, "err");
   },
   success: function(content) {
-    if (mb.root() == null) return;
-    mb.root().classList.remove("error");
-    mb.root().classList.add("success");
-    mb.root().classList.add("fadeInDown");
-    mb.show(content, "ok");
+    if (mb2.root() == null) return;
+    mb2.root().classList.remove("error");
+    mb2.root().classList.add("success");
+    mb2.root().classList.add("fadeInDown");
+    mb2.show(content, "ok");
   }
 };
 var jsonHeaders = new Headers({
@@ -26301,7 +26301,7 @@ var MEEditorClient = class {
           const safeName = typeof data.name === "string" ? data.name.trim() : "";
           setTimeout(() => this.redirectToAllowedProject(safeName), 2e3);
         } else if (data.payload && data.payload == "stop-watch done") {
-          mb.show("watch-stoped");
+          mb2.show("watch-stoped");
         } else if (data.listAssetsForGraph) {
           document.dispatchEvent(new CustomEvent("editorx-update-assets-list", {
             detail: data
@@ -26333,22 +26333,22 @@ var MEEditorClient = class {
           setTimeout(() => document.dispatchEvent(this.updateSceneEvent), 1e3);
         } else {
           if (data.methodSaves && data.ok == true) {
-            mb.show("Graph saved \u2705");
+            mb2.show("Graph saved \u2705");
             if (typeof data.graphName === "string") {
               console.log("Graph saved \u2705 test ", data.graphs);
             }
           }
           if (data.methodLoads && data.ok == true && data.shaderGraphs) {
-            mb.show("Graphs list \u2705" + data.shaderGraphs);
+            mb2.show("Graphs list \u2705" + data.shaderGraphs);
             document.dispatchEvent(new CustomEvent("on-shader-graphs-list", { detail: data.shaderGraphs }));
           } else if (data.methodLoads && data.ok == true) {
-            mb.show("Graph loads \u2705", data);
+            mb2.show("Graph loads \u2705", data);
             document.dispatchEvent(new CustomEvent("on-graph-load", { detail: data.graph }));
           } else if (data.aiGenGraph && data.ok == true) {
-            mb.show("AIGraph Generator response graph part \u2705", data.aiGenNodes);
+            mb2.show("AIGraph Generator response graph part \u2705", data.aiGenNodes);
             document.dispatchEvent(new CustomEvent("on-ai-graph-response", { detail: data.aiGenNodes }));
           } else {
-            mb.show("From editorX:" + data.ok);
+            mb2.show("From editorX:" + data.ok);
           }
         }
       } catch (e) {
@@ -33773,7 +33773,7 @@ LIST OF INTEREST OBJECT:
         let o = app.getSceneObjectByName(objectName);
         if (typeof o === "undefined") {
           console.log(`%c Node [Set CanvasInline] probably objectname is wrong...`, LOG_FUNNY_ARCADE);
-          mb.show("FluxCodexVertex Exec order is breaked on [Set CanvasInline] node id:", n.id);
+          mb2.show("FluxCodexVertex Exec order is breaked on [Set CanvasInline] node id:", n.id);
           return;
         }
         o.loadVideoTexture({
@@ -34380,7 +34380,7 @@ LIST OF INTEREST OBJECT:
   }
   runGraph() {
     if (byId("graph-status").innerHTML == "\u{1F534}" || Object.values(this.nodes).length == 0) {
-      if (mb) mb.show("FluxCodexVertex not ready yet...");
+      if (mb2) mb2.show("FluxCodexVertex not ready yet...");
       return;
     }
     let getCurrentGIzmoObj = app.mainRenderBundle.filter((o2) => o2.effects.gizmoEffect && o2.effects.gizmoEffect.enabled);
@@ -34826,7 +34826,7 @@ var EditorHud = class {
             s += key + ":" + e.detail.details[key] + "\n";
           }
         }
-        mb.show(s);
+        mb2.show(s);
       }
     });
   }
@@ -48318,6 +48318,7 @@ var settingsBox = `
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
     <span class="fancy-title" style="font-size:${isMobile() ? "17px" : "22px"};width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="aboutPopupBtnFromSettings" class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};">About</button>
       <button id="resetPostFXBtn" class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};">Reset FX</button>
       <button id="resetFiltersBtn" class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};">Reset Filters</button>
       <button class="btn" type="button" style="padding:${isMobile() ? "6px 10px" : "8px 14px"};" onclick="document.getElementById('messageBox').style.display = 'none'">
@@ -48354,6 +48355,13 @@ var settingsBox = `
         </label>
       </div>
       ${sliderHTML("ppLightIntensity", "Light Power", 2, 60, 1, 24)}
+      <div style="${rowStyle}">
+        <span>Mobile Layout</span>
+        <select id="settingsMobileLayout" style="font-size:12px;padding:4px 8px;max-width:58%;">
+          <option value="standard">WASD Left / Action Right</option>
+          <option value="swapped">Action Left / WASD Right</option>
+        </select>
+      </div>
     </div>
 
     <!-- Bloom -->
@@ -48704,6 +48712,19 @@ var hang3dUI = class {
     });
     this._bindSlider("ppLightIntensity", (v) => {
       app.lightContainer?.[0]?.setIntensity(v);
+    });
+    const mobileLayoutSelect = byId("settingsMobileLayout");
+    if (mobileLayoutSelect) {
+      const savedLayout = localStorage.getItem("settingsMobileLayout") || "standard";
+      mobileLayoutSelect.value = savedLayout;
+      mobileLayoutSelect.addEventListener("change", (e) => {
+        const val = e.target.value;
+        localStorage.setItem("settingsMobileLayout", val);
+        window.dispatchEvent(new CustomEvent("mobileLayoutChanged", { detail: { layout: val } }));
+      });
+    }
+    byId("aboutPopupBtnFromSettings")?.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("openAboutPopup"));
     });
   }
   _bindSlider(id2, onChange) {
@@ -49175,6 +49196,11 @@ var hang3dUI = class {
       this._setSliderValue("ppFlareThreshold", 0.02);
       app.lightContainer?.[0]?.setIntensity(24);
       this._setSliderValue("ppLightIntensity", 24);
+      if (byId("settingsMobileLayout")) {
+        byId("settingsMobileLayout").value = "standard";
+        localStorage.setItem("settingsMobileLayout", "standard");
+        window.dispatchEvent(new CustomEvent("mobileLayoutChanged", { detail: { layout: "standard" } }));
+      }
     });
   }
   syncPostProcessing() {
@@ -49187,6 +49213,9 @@ var hang3dUI = class {
     if (byId("ppVolMode")) byId("ppVolMode").value = activeMode;
     this._syncVolSubPanels?.(activeMode);
     if (byId("ppSunFlareEnabled")) byId("ppSunFlareEnabled").checked = Boolean(app.sunFlarePass?.enabled);
+    if (byId("settingsMobileLayout")) {
+      byId("settingsMobileLayout").value = localStorage.getItem("settingsMobileLayout") || "standard";
+    }
   }
 };
 
@@ -50233,13 +50262,23 @@ var Player = class {
   die() {
     if (this.immune) return;
     this.energy = 0;
-    app.energy.setValue(0);
+    app.energy?.setValue?.(0);
     if (this.isDead) return;
     this.isDead = true;
     this.lives = Math.max(0, this.lives - 1);
+    if (typeof this.onDead === "function") {
+      this.onDead(this);
+      return;
+    }
+    if (this.autoRespawnDelaySec > 0) {
+      setTimeout(() => {
+        this.respawn(true);
+      }, this.autoRespawnDelaySec * 1e3);
+      return;
+    }
     for (const t2 of tiers) {
       if (this.kills >= t2.threshold && !this._killTiersHit.has(t2.threshold)) {
-        mb.show(`${t2.text} \u2014 ${this.kills} KILLS.`, void 0, 5e3);
+        mb2.show(`${t2.text} \u2014 ${this.kills} KILLS.`, void 0, 5e3);
         this._killTiersHit.add(t2.threshold);
         app.getCamera().removeKeyboard();
         const goBtn = MobileDOM.addButton(`GAME OVER ${t2.text} YOUR SCORE ${this.kills} kills.`, () => {
@@ -50266,9 +50305,18 @@ var Player = class {
     }
   }
   respawn(fullEnergy = true) {
-    if (this.lives <= 0) return false;
     this.isDead = false;
+    this.lives = Math.max(1, this.lives);
     if (fullEnergy) this.setEnergy(this.maxEnergy);
+    this.ammo = Math.max(100, this.ammo);
+    if (byId("player-ammo")) byId("player-ammo").textContent = "Ammo " + this.ammo;
+    if (byId("player-armor")) {
+      this.armor = false;
+      byId("player-armor").textContent = "Armor NO";
+    }
+    if (typeof this.onRespawn === "function") {
+      this.onRespawn(this);
+    }
     return true;
   }
   addKill(n2 = 1) {
@@ -50282,6 +50330,7 @@ var Player = class {
     return true;
   }
   gotArmor(entry) {
+    if (this.isDead) return;
     this.armor = true;
     byId("player-armor").textContent = "Armor " + (this.armor === true ? "YES" : "NO");
     app.matrixSounds.play("feelgood");
@@ -50292,6 +50341,7 @@ var Player = class {
     }, this.respawnItemsInterval);
   }
   gotAmmo(entry) {
+    if (this.isDead) return;
     const { amount } = entry;
     const n2 = parseInt(amount);
     this.ammo += n2;
@@ -51628,6 +51678,7 @@ function createPublicChat({ getNetInfo, onSend }) {
       } else {
         panel.style.top = `${Math.round(rect.bottom + 8)}px`;
       }
+      window.dispatchEvent(new CustomEvent("topButtonsRepositioned"));
     }
   };
   const renderToggleLabel = () => {
@@ -51781,6 +51832,372 @@ function createPublicChat({ getNetInfo, onSend }) {
     setOpen,
     positionToggleBtn,
     getMessages: () => messages.slice()
+  };
+}
+
+// examples/games/first-person-shooter/about.js
+function createAboutUI() {
+  const mobile = isMobile() === true;
+  let isOpen = false;
+  const overlay = document.createElement("div");
+  overlay.id = "h3d-about-overlay";
+  Object.assign(overlay.style, {
+    display: "none",
+    position: "fixed",
+    inset: "0",
+    background: "rgba(4, 8, 14, 0.78)",
+    backdropFilter: "blur(5px)",
+    webkitBackdropFilter: "blur(5px)",
+    zIndex: "10002",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: mobile ? "10px" : "20px",
+    boxSizing: "border-box"
+  });
+  const modal = document.createElement("div");
+  modal.id = "h3d-about-modal";
+  Object.assign(modal.style, {
+    width: mobile ? "100vw" : "92vw",
+    maxWidth: "680px",
+    maxHeight: mobile ? "94dvh" : "86dvh",
+    display: "flex",
+    flexDirection: "column",
+    background: "rgba(8, 14, 22, 0.96)",
+    border: mobile ? "1px solid #00ffff" : "2px solid #00ffff",
+    borderRadius: "12px",
+    boxShadow: "0 0 30px rgba(0, 255, 255, 0.35)",
+    overflow: "hidden",
+    boxSizing: "border-box",
+    fontFamily: "'Orbitron', system-ui, sans-serif",
+    color: "#eaffff"
+  });
+  const header2 = document.createElement("div");
+  Object.assign(header2.style, {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: mobile ? "10px 14px" : "14px 20px",
+    borderBottom: "1px solid rgba(0, 255, 255, 0.35)",
+    background: "rgba(0, 255, 255, 0.08)"
+  });
+  const titleWrap = document.createElement("div");
+  Object.assign(titleWrap.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    flexWrap: "wrap"
+  });
+  const title = document.createElement("span");
+  title.textContent = "HANG3D \u2014 CREDITS & ABOUT";
+  Object.assign(title.style, {
+    fontSize: mobile ? "13px" : "16px",
+    fontWeight: "700",
+    color: "#00ffff",
+    letterSpacing: "1px"
+  });
+  const badge = document.createElement("span");
+  badge.textContent = "THE BEAST WGPU";
+  Object.assign(badge.style, {
+    fontSize: "9px",
+    fontWeight: "700",
+    padding: "2px 7px",
+    borderRadius: "4px",
+    background: "rgba(0, 255, 255, 0.18)",
+    border: "1px solid #00ffff",
+    color: "#7eeaea",
+    letterSpacing: "0.8px"
+  });
+  titleWrap.appendChild(title);
+  titleWrap.appendChild(badge);
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "\xD7";
+  closeBtn.title = "Close";
+  Object.assign(closeBtn.style, {
+    width: "28px",
+    height: "28px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: "#00ffff",
+    background: "rgba(0, 0, 0, 0.5)",
+    border: "1px solid rgba(0, 255, 255, 0.6)",
+    borderRadius: "6px",
+    fontSize: "18px",
+    lineHeight: "1",
+    cursor: "pointer"
+  });
+  header2.appendChild(titleWrap);
+  header2.appendChild(closeBtn);
+  const body2 = document.createElement("div");
+  Object.assign(body2.style, {
+    flex: "1 1 auto",
+    overflowY: "auto",
+    padding: mobile ? "14px" : "20px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "14px",
+    fontSize: "12px",
+    lineHeight: "1.5",
+    fontFamily: "system-ui, -apple-system, sans-serif"
+  });
+  const cardStyle = `
+    border: 1px solid rgba(0, 255, 255, 0.28);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: rgba(10, 18, 26, 0.75);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  `;
+  const cardTitleStyle = `
+    font-family: 'Orbitron', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #00ffff;
+    letter-spacing: 0.8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  `;
+  const linkStyle = `
+    color: #4dffb5;
+    text-decoration: none;
+    border-bottom: 1px dashed rgba(77, 255, 181, 0.6);
+  `;
+  body2.innerHTML = `
+    <!-- The Beast / Matrix Engine WGPU -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u2699\uFE0F CORE 3D ENGINE \u2014 THE BEAST</span>
+      </div>
+      <div style="color:#d4f6f6;">
+        Built on <strong>Matrix Engine WGPU ("The Beast")</strong> by <strong>Nikola Luki\u0107</strong> (<a href="https://github.com/zlatnaspirala/matrix-engine-wgpu" target="_blank" rel="noopener noreferrer" style="${linkStyle}">@zlatnaspirala</a>).
+      </div>
+      <div style="color:#9adede;font-size:11px;">
+        High-performance WebGPU architecture featuring native render and compute pipelines, custom zero-physics kinematic collision sub-systems, raymarched volumetric cloud rendering, real-time volumetric texture projection (Spinning Gobo, Scrolling Clouds, Pulse/Flicker, Chromatic Split), bloom, HZB/SSR screen-space reflections, and dynamic application caching.
+      </div>
+    </div>
+
+    <!-- Bridge Physics is Power -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u26A1 BRIDGE PHYSICS IS POWER</span>
+      </div>
+      <div style="color:#d4f6f6;">
+        The Beast features a modular multi-physics bridge architecture running high-frequency physics simulations completely decoupled from the render loop.
+      </div>
+      <div style="color:#9adede;font-size:11px;">
+        Natively supports <strong>Ammo.js</strong>, <strong>Jolt Physics</strong>, <strong>Cannon.js</strong>, and <strong>Matter.js 2D</strong> (default in Web Worker threads). Offloading complex rigid bodies, ragdolls, vehicle mechanics, and 2D collision solvers into dedicated background Web Workers guarantees steady 60+ FPS WebGPU rendering.
+      </div>
+    </div>
+
+    <!-- Mixamo -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u{1F57A} ANIMATIONS &amp; RIGS \u2014 MIXAMO.COM</span>
+      </div>
+      <div style="color:#d4f6f6;">
+        Character skeletal rigging, joint hierarchies, and motion capture animations powered by <a href="https://www.mixamo.com" target="_blank" rel="noopener noreferrer" style="${linkStyle}">Mixamo.com (Adobe)</a>.
+      </div>
+      <div style="color:#9adede;font-size:11px;">
+        Includes Soldier first-person &amp; remote player animation rigs (FPS walk, idle, death sequences) and Mutant boss / zombie motion clips.
+      </div>
+    </div>
+
+    <!-- Models & 3D Assets -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u{1F9DF} 3D ASSETS &amp; ZOMBIES</span>
+      </div>
+      <div style="color:#d4f6f6;">
+        Zombie archetypes, headshot sub-geometries, and weapon assets adapted from <a href="http://md2.sitters-electronics.nl" target="_blank" rel="noopener noreferrer" style="${linkStyle}">md2.sitters-electronics.nl</a> and classic FPS model libraries.
+      </div>
+      <div style="color:#9adede;font-size:11px;">
+        Features multi-part AK-47 assault rifle, energy cubes, armor power-ups, ammo crates, and multi-tier Sky Citadel arena architecture.
+      </div>
+    </div>
+
+    <!-- Music & Audio -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u{1F3B5} SOUNDTRACK &amp; AUDIO FX</span>
+      </div>
+      <div style="color:#d4f6f6;">
+        Combat soundtrack: <strong>"Cage of Steel"</strong> (<code>cage_of_steel.mp3</code>) looping arena theme.
+      </div>
+      <div style="color:#9adede;font-size:11px;">
+        Sound effects include authentic gunfire audio, bullet impacts, zombie roars, mutant attack sounds, feel-good pickups, and death audio.
+      </div>
+    </div>
+
+    <!-- Multiplayer Networking -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u{1F310} WEBRTC MULTIPLAYER CO-OP (AUTO-CONNECT)</span>
+      </div>
+      <div style="color:#d4f6f6;">
+        Peer-to-peer real-time networking with instant auto-connect via native WebRTC data channels for low-latency player pose synchronization, host-authoritative zombie AI, bullet hitscan registration, and in-game public chat.
+      </div>
+    </div>
+
+    <!-- Controls & Hotkeys -->
+    <div style="${cardStyle}">
+      <div style="${cardTitleStyle}">
+        <span>\u{1F3AE} CONTROLS &amp; SHORTCUTS</span>
+      </div>
+      <div style="color:#d4f6f6;display:grid;grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));gap:6px;font-size:11px;">
+        <div><strong>W A S D:</strong> Move player</div>
+        <div><strong>Mouse:</strong> Aim view</div>
+        <div><strong>Left Click:</strong> Fire weapon</div>
+        <div><strong>Right Click:</strong> Zoom ADS optic</div>
+        <div><strong>Shift + H:</strong> Secret 100% Immunity</div>
+        <div><strong>Mobile Settings:</strong> Switch Left/Right Joystick</div>
+      </div>
+    </div>
+  `;
+  const footer = document.createElement("div");
+  Object.assign(footer.style, {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    padding: mobile ? "10px 14px" : "12px 20px",
+    borderTop: "1px solid rgba(0, 255, 255, 0.35)",
+    background: "rgba(0, 0, 0, 0.45)"
+  });
+  const okBtn = document.createElement("button");
+  okBtn.type = "button";
+  okBtn.textContent = "BACK TO ARENA";
+  okBtn.classList.add("btn");
+  Object.assign(okBtn.style, {
+    padding: mobile ? "7px 14px" : "8px 18px",
+    fontSize: mobile ? "11px" : "12px",
+    fontWeight: "700",
+    fontFamily: "'Orbitron', system-ui, sans-serif",
+    color: "#00ffff",
+    background: "rgba(0, 40, 52, 0.92)",
+    border: "1px solid #00ffff",
+    borderRadius: "8px",
+    cursor: "pointer"
+  });
+  footer.appendChild(okBtn);
+  modal.appendChild(header2);
+  modal.appendChild(body2);
+  modal.appendChild(footer);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  const aboutBtn = document.createElement("button");
+  aboutBtn.id = "h3d-about-btn";
+  aboutBtn.type = "button";
+  aboutBtn.classList.add("btn");
+  aboutBtn.textContent = "ABOUT";
+  aboutBtn.title = "About Hang3D & Engine Credits";
+  Object.assign(aboutBtn.style, {
+    position: "fixed",
+    top: mobile ? "max(8px, env(safe-area-inset-top))" : "12px",
+    right: mobile ? "calc(max(8px, env(safe-area-inset-right)) + 120px)" : "240px",
+    padding: mobile ? "6px 8px" : "10px 14px",
+    fontSize: mobile ? "9px" : "11px",
+    fontWeight: "700",
+    fontFamily: "'Orbitron', system-ui, sans-serif",
+    letterSpacing: "0.6px",
+    lineHeight: "1.15",
+    color: "#00ffff",
+    background: "rgba(10, 14, 20, 0.92)",
+    border: "2px solid #00ffff",
+    borderRadius: "10px",
+    boxShadow: "0 0 12px rgba(0, 255, 255, 0.2)",
+    zIndex: "10000",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    margin: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxSizing: "border-box",
+    transition: "background 0.25s ease-in-out, box-shadow 0.25s ease-in-out, color 0.25s ease-in-out, transform 0.25s ease-in-out"
+  });
+  document.body.appendChild(aboutBtn);
+  const positionAboutBtn = () => {
+    const chatBtn = document.getElementById("h3d-chat-btn");
+    const settingsBtn = document.getElementById("settings");
+    const netHud = document.getElementById("net-hud");
+    const refEl = chatBtn || settingsBtn;
+    if (!refEl) return;
+    const rect = refEl.getBoundingClientRect();
+    if (rect.width > 0) {
+      let rightGap;
+      if (!mobile && chatBtn && settingsBtn) {
+        const sRect = settingsBtn.getBoundingClientRect();
+        const chatRight = Math.max(16, window.innerWidth - sRect.left + 6);
+        const chatW = Math.max(chatBtn.offsetWidth, Math.ceil(chatBtn.getBoundingClientRect().width));
+        rightGap = chatRight + chatW + 12;
+      } else {
+        rightGap = Math.max(mobile ? 8 : 16, window.innerWidth - rect.left + (mobile ? 4 : 12));
+      }
+      aboutBtn.style.right = `${Math.round(rightGap)}px`;
+      aboutBtn.style.top = `${Math.round(rect.top)}px`;
+      aboutBtn.style.height = `${Math.round(rect.height)}px`;
+      if (netHud) {
+        const netRect = netHud.getBoundingClientRect();
+        const aboutRect = aboutBtn.getBoundingClientRect();
+        if (aboutRect.left < netRect.right + 6) {
+          aboutBtn.style.top = `${Math.round(rect.bottom + 6)}px`;
+          const baseRight = Math.max(mobile ? 8 : 16, window.innerWidth - (settingsBtn ? settingsBtn.getBoundingClientRect().right : rect.right));
+          aboutBtn.style.right = `${Math.round(baseRight)}px`;
+        }
+      }
+    }
+  };
+  const setOpen = (open) => {
+    isOpen = Boolean(open);
+    overlay.style.display = isOpen ? "flex" : "none";
+    if (isOpen) {
+      document.exitPointerLock?.();
+    }
+  };
+  const stopBubble = (e) => e.stopPropagation();
+  ["pointerdown", "mousedown", "mouseup", "touchstart", "touchend", "click"].forEach((evt) => {
+    modal.addEventListener(evt, stopBubble);
+  });
+  aboutBtn.addEventListener("pointerdown", stopBubble);
+  aboutBtn.addEventListener("mousedown", stopBubble);
+  aboutBtn.addEventListener("touchstart", stopBubble);
+  aboutBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(!isOpen);
+  });
+  closeBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(false);
+  });
+  okBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(false);
+  });
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) {
+      setOpen(false);
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    if (isOpen && e.key === "Escape") {
+      setOpen(false);
+    }
+  });
+  window.addEventListener("resize", positionAboutBtn);
+  window.addEventListener("orientationchange", positionAboutBtn);
+  window.addEventListener("topButtonsRepositioned", positionAboutBtn);
+  window.addEventListener("updateLang", () => setTimeout(positionAboutBtn, 0));
+  requestAnimationFrame(positionAboutBtn);
+  setTimeout(positionAboutBtn, 100);
+  setTimeout(positionAboutBtn, 350);
+  document.fonts?.ready?.then(positionAboutBtn);
+  return {
+    open: () => setOpen(true),
+    close: () => setOpen(false),
+    toggle: () => setOpen(!isOpen),
+    reposition: positionAboutBtn
   };
 }
 
@@ -51957,20 +52374,95 @@ var loadHang3d = function() {
       armorBtn.style.left = "auto";
       armorBtn.style.right = "max(10px, env(safe-area-inset-right))";
     }
+    const cam2 = app2.getCamera();
+    let preventFire = false;
+    let publishLocalPose = null;
+    let respawnCountdownTimer = null;
+    let respawnSecondsLeft = 20;
+    const respawnBanner = document.createElement("div");
+    respawnBanner.id = "player-respawn-banner";
+    Object.assign(respawnBanner.style, {
+      display: "none",
+      position: "fixed",
+      top: "50%",
+      left: "50%",
+      transform: "translate(-50%, -50%)",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "8px",
+      padding: mobile ? "16px 20px" : "22px 32px",
+      background: "rgba(22, 6, 12, 0.95)",
+      border: "2px solid #ff4444",
+      borderRadius: "12px",
+      boxShadow: "0 0 32px rgba(255, 68, 68, 0.55)",
+      color: "#ffffff",
+      fontFamily: "'Orbitron', system-ui, sans-serif",
+      textAlign: "center",
+      zIndex: "10001",
+      pointerEvents: "none",
+      userSelect: "none",
+      boxSizing: "border-box",
+      maxWidth: "min(90vw, 420px)"
+    });
+    respawnBanner.innerHTML = `
+      <div style="font-size:${mobile ? "18px" : "22px"};font-weight:900;color:#ff5555;letter-spacing:2px;text-shadow:0 0 14px rgba(255,85,85,0.7);">YOU DIED</div>
+      <div id="respawn-countdown-text" style="font-size:${mobile ? "12px" : "14px"};color:#ffdddd;letter-spacing:0.8px;font-family:system-ui,sans-serif;">
+        Respawning back in map in <strong style="color:#ff6666;font-size:16px;">20s</strong>...
+      </div>
+      <div style="width:100%;height:5px;background:rgba(255,85,85,0.22);border-radius:4px;overflow:hidden;margin-top:4px;">
+        <div id="respawn-progress-fill" style="width:100%;height:100%;background:#ff4444;transition:width 1s linear;"></div>
+      </div>
+    `;
+    document.body.appendChild(respawnBanner);
+    const respawnPlayer = () => {
+      if (respawnCountdownTimer) {
+        clearInterval(respawnCountdownTimer);
+        respawnCountdownTimer = null;
+      }
+      respawnBanner.style.display = "none";
+      app2.player.respawn(true);
+      cam2.setPosition(0, 3, 20.6);
+      app2.collisionSystem.registerCamera(cam2.position, 1.08);
+      app2.collisionSystem._gravityAcc = 0;
+      app2.collisionSystem._onGround = true;
+      cam2._digital = 0;
+      cam2._dirtyAngle = true;
+      if (typeof mb !== "undefined" && mb?.show) {
+        mb.show("RESPAWNED! BACK IN THE MAP.", void 0, 3500);
+      }
+      if (typeof publishLocalPose === "function") publishLocalPose();
+    };
+    const startPlayerRespawnTimer = () => {
+      if (respawnCountdownTimer) clearInterval(respawnCountdownTimer);
+      respawnSecondsLeft = 20;
+      cam2._digital = 0;
+      document.exitPointerLock?.();
+      respawnBanner.style.display = "flex";
+      const countEl = document.getElementById("respawn-countdown-text");
+      const fillEl = document.getElementById("respawn-progress-fill");
+      if (countEl) countEl.innerHTML = `Respawning back in map in <strong style="color:#ff6666;font-size:16px;">${respawnSecondsLeft}s</strong>...`;
+      if (fillEl) fillEl.style.width = "100%";
+      respawnCountdownTimer = setInterval(() => {
+        respawnSecondsLeft--;
+        if (countEl) countEl.innerHTML = `Respawning back in map in <strong style="color:#ff6666;font-size:16px;">${respawnSecondsLeft}s</strong>...`;
+        if (fillEl) fillEl.style.width = `${Math.max(0, respawnSecondsLeft / 20 * 100)}%`;
+        if (respawnSecondsLeft <= 0) {
+          clearInterval(respawnCountdownTimer);
+          respawnCountdownTimer = null;
+          respawnPlayer();
+        }
+      }, 1e3);
+    };
     app2.player = new Player({
       name: "Samanta",
       typeOfController: "fps",
-      onEnergyChange: (val) => app2.energy.setValue(val)
+      onEnergyChange: (val) => app2.energy.setValue(val),
+      onDead: () => {
+        startPlayerRespawnTimer();
+        if (typeof publishLocalPose === "function") publishLocalPose();
+      }
     });
-    window.addEventListener("keydown", (e) => {
-      if (e.repeat || !e.shiftKey || e.code !== "KeyH") return;
-      const tag = e.target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
-      app2.player.immune = !app2.player.immune;
-      console.log(`[Hang3D] Immunity: ${app2.player.immune ? "ON" : "OFF"}`);
-    });
-    const cam2 = app2.getCamera();
-    let preventFire = false;
     const remotePlayers = /* @__PURE__ */ new Map();
     const remotePlayerPool = [];
     const MAX_REMOTE_PLAYERS = 12;
@@ -52005,7 +52497,7 @@ var loadHang3d = function() {
     let chatUI = null;
     let meshesRef = null;
     let glbSoldierRef = null;
-    const getLocalPeerId = () => app2.net?.id ? String(app2.net.id) : null;
+    const getLocalPeerId = () => app2.net?.id && !app2.net?.closed ? String(app2.net.id) : null;
     const isZombieAuthority = () => {
       const localId = getLocalPeerId();
       if (!localId || !app2.net) return true;
@@ -52067,11 +52559,11 @@ var loadHang3d = function() {
           netDisconnectBtn.style.display = connected ? "flex" : "none";
         }
       };
-      if (!app2.net) {
+      if (!app2.net || app2.net.closed) {
         applyStyle(false);
         setNetButtonLabel(
           netConnecting ? "NET: CONNECTING..." : "NET: CONNECT",
-          isMobile() ? `Room: ${room}` : netConnecting ? `Room: ${room} \xB7 Joining...` : `Room: ${room} \xB7 Click to join co-op`,
+          mobile ? `Room: ${room}` : netConnecting ? `Room: ${room} \xB7 Joining...` : `Room: ${room} \xB7 Click to join co-op`,
           `Multiplayer WebRTC Co-op
 Room: ${room}
 Signal: ${signalUrl}
@@ -52088,7 +52580,7 @@ Share ?room=${room} to play together.`
         applyStyle(false);
         setNetButtonLabel(
           netConnecting ? "NET: CONNECTING..." : "NET: CONNECT",
-          isMobile() ? `Room: ${room}` : netConnecting ? `Room: ${room} \xB7 Joining...` : `Room: ${room} \xB7 Click to join co-op`,
+          mobile ? `Room: ${room}` : netConnecting ? `Room: ${room} \xB7 Joining...` : `Room: ${room} \xB7 Click to join co-op`,
           `Multiplayer WebRTC Co-op
 Room: ${room}
 Signal: ${signalUrl}
@@ -52098,8 +52590,8 @@ Share ?room=${room} to play together.`
         return;
       }
       applyStyle(true);
-      const label = peerCount > 0 ? `\u25CF CONNECTED \xB7 ${peerCount + 1}P (${role})` : "\u25CF CONNECTED \xB7 HOST";
-      const info = isMobile() ? `${room} \xB7 ${peerCount + 1}P` : `${room} \xB7 ${role} \xB7 ID: ${shortId}`;
+      const label = mobile ? peerCount > 0 ? `\u25CF ${peerCount + 1}P ${role}` : "\u25CF HOST" : peerCount > 0 ? `\u25CF CONNECTED \xB7 ${peerCount + 1}P (${role})` : "\u25CF CONNECTED \xB7 HOST";
+      const info = mobile ? `${room}` : `${room} \xB7 ${role} \xB7 ID: ${shortId}`;
       const tooltip = `Connected to WebRTC Co-op
 Room: ${room}
 Role: ${role}
@@ -52252,7 +52744,7 @@ Signal: ${signalUrl}`;
       remotePlayers.delete(peerId);
       remotePlayerPool.push(remote);
     };
-    const publishLocalPose = () => {
+    publishLocalPose = () => {
       const net = app2.net;
       if (!net?.id || !net.send || !cam2?.position) return;
       net.send({
@@ -52394,18 +52886,10 @@ Signal: ${signalUrl}`;
       chatUI?.updateStatus();
     };
     const handleNetLeft = () => {
-      netConnecting = false;
-      stopNetTimers();
-      remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
-      updatePeerLabel();
-      chatUI?.updateStatus();
+      disconnectMultiplayer();
     };
     const handleNetDisconnected = () => {
-      netConnecting = false;
-      stopNetTimers();
-      remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
-      updatePeerLabel();
-      chatUI?.updateStatus();
+      disconnectMultiplayer();
     };
     addEventListener("webrtc-message", handleNetMessage);
     addEventListener("net-ready", handleNetReady);
@@ -52449,14 +52933,15 @@ Signal: ${signalUrl}`;
     };
     app2.autoUpdate.push(remotePlayerUpdater);
     netHud = document.createElement("div");
+    netHud.id = "net-hud";
     Object.assign(netHud.style, {
       position: "fixed",
-      left: mobile ? "max(10px, env(safe-area-inset-left))" : "16px",
+      left: mobile ? "max(8px, env(safe-area-inset-left))" : "16px",
       top: mobile ? "max(8px, env(safe-area-inset-top))" : "12px",
       zIndex: "10000",
       display: "flex",
       alignItems: "stretch",
-      gap: "6px"
+      gap: "4px"
     });
     netButton = document.createElement("button");
     netButton.type = "button";
@@ -52465,7 +52950,7 @@ Signal: ${signalUrl}`;
       flexDirection: "column",
       alignItems: "flex-start",
       gap: "2px",
-      padding: isMobile() ? "6px 10px" : "7px 12px",
+      padding: mobile ? "5px 8px" : "7px 12px",
       color: "#00ffff",
       background: "rgba(10, 14, 20, 0.92)",
       border: "2px solid #00ffff",
@@ -52473,13 +52958,14 @@ Signal: ${signalUrl}`;
       boxShadow: "0 0 12px rgba(0, 255, 255, 0.2)",
       cursor: "pointer",
       textAlign: "left",
-      maxWidth: isMobile() ? "155px" : "240px",
+      maxWidth: mobile ? "106px" : "240px",
       fontFamily: "'Orbitron', system-ui, sans-serif",
-      letterSpacing: "0.6px"
+      letterSpacing: "0.6px",
+      boxSizing: "border-box"
     });
     netButtonTitleEl = document.createElement("span");
     Object.assign(netButtonTitleEl.style, {
-      fontSize: isMobile() ? "10px" : "11px",
+      fontSize: mobile ? "9px" : "11px",
       fontWeight: "700",
       lineHeight: "1.15",
       color: "#00ffff",
@@ -52487,7 +52973,7 @@ Signal: ${signalUrl}`;
     });
     netButtonInfoEl = document.createElement("span");
     Object.assign(netButtonInfoEl.style, {
-      fontSize: isMobile() ? "8px" : "9px",
+      fontSize: mobile ? "8px" : "9px",
       fontWeight: "500",
       lineHeight: "1.2",
       color: "#aefefe",
@@ -52503,13 +52989,13 @@ Signal: ${signalUrl}`;
     netButton.appendChild(netButtonInfoEl);
     netDisconnectBtn = document.createElement("button");
     netDisconnectBtn.type = "button";
-    netDisconnectBtn.textContent = isMobile() ? "D" : "DISCONNECT";
+    netDisconnectBtn.textContent = mobile ? "D" : "DISCONNECT";
     netDisconnectBtn.title = "Disconnect from WebRTC multiplayer session";
     Object.assign(netDisconnectBtn.style, {
       display: "none",
       alignItems: "center",
       justifyContent: "center",
-      padding: isMobile() ? "0 10px" : "0 11px",
+      padding: mobile ? "0 8px" : "0 11px",
       color: "#ff6b6b",
       background: "rgba(28, 10, 14, 0.92)",
       border: "2px solid #ff5555",
@@ -52517,15 +53003,19 @@ Signal: ${signalUrl}`;
       boxShadow: "0 0 10px rgba(255, 85, 85, 0.2)",
       cursor: "pointer",
       fontFamily: "'Orbitron', system-ui, sans-serif",
-      fontSize: isMobile() ? "10px" : "10px",
+      fontSize: mobile ? "9px" : "10px",
       fontWeight: "700",
-      letterSpacing: "0.6px"
+      letterSpacing: "0.6px",
+      boxSizing: "border-box",
+      minWidth: mobile ? "26px" : "auto"
     });
-    netDisconnectBtn.addEventListener("click", (e) => {
+    const onDisconnect = (e) => {
       e.stopPropagation();
-      app2.net?.leaveSession?.();
-      updatePeerLabel();
-    });
+      e.preventDefault();
+      disconnectMultiplayer();
+    };
+    netDisconnectBtn.addEventListener("click", onDisconnect);
+    netDisconnectBtn.addEventListener("pointerdown", onDisconnect);
     netHud.appendChild(netButton);
     netHud.appendChild(netDisconnectBtn);
     updatePeerLabel();
@@ -52551,6 +53041,8 @@ Signal: ${signalUrl}`;
         return true;
       }
     });
+    const aboutUI = createAboutUI();
+    window.addEventListener("openAboutPopup", () => aboutUI?.open());
     const hideBroadcastPanel = () => {
       const panel = document.getElementById("matrix-net");
       if (panel) panel.style.setProperty("display", "none", "important");
@@ -52598,7 +53090,24 @@ Signal: ${signalUrl}`;
         updatePeerLabel();
       }
     };
-    netButton.addEventListener("click", () => {
+    const disconnectMultiplayer = () => {
+      stopNetTimers();
+      if (app2.net) {
+        try {
+          app2.net.leaveSession?.();
+        } catch (_) {
+        }
+        app2.net.id = null;
+        app2.net.closed = true;
+        app2.net = null;
+      }
+      netConnecting = false;
+      remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
+      updatePeerLabel();
+      chatUI?.updateStatus();
+      window.dispatchEvent(new CustomEvent("topButtonsRepositioned"));
+    };
+    const connectMultiplayer = () => {
       hideBroadcastPanel();
       if (getLocalPeerId() || netConnecting) return;
       netConnecting = true;
@@ -52612,25 +53121,31 @@ Signal: ${signalUrl}`;
         });
       }
       triggerDirectJoin(0);
+    };
+    netButton.addEventListener("click", () => {
+      connectMultiplayer();
     });
     document.body.appendChild(netHud);
+    setTimeout(() => {
+      connectMultiplayer();
+    }, 350);
     app2.multiplayer = {
       options: { ...multiplayerDefaults },
+      connect: connectMultiplayer,
+      disconnect: disconnectMultiplayer,
+      leave: disconnectMultiplayer,
       isAuthority: isZombieAuthority,
       getPeers: () => app2.net?.getPeers?.() || [],
-      leave: () => app2.net?.leaveSession?.(),
       dispose: () => {
-        stopNetTimers();
+        disconnectMultiplayer();
         removeEventListener("webrtc-message", handleNetMessage);
         removeEventListener("net-ready", handleNetReady);
         removeEventListener("webrtc-peer-ready", handlePeerReady);
         removeEventListener("connectionDestroyed", handlePeerLeft);
         removeEventListener("net-left", handleNetLeft);
         removeEventListener("net-disconnected", handleNetDisconnected);
-        remotePlayers.forEach((_, id2) => parkRemotePlayer(id2));
         const idx = app2.autoUpdate.indexOf(remotePlayerUpdater);
         if (idx !== -1) app2.autoUpdate.splice(idx, 1);
-        app2.net?.leaveSession?.();
         netHud?.remove();
       }
     };
@@ -52648,17 +53163,21 @@ Signal: ${signalUrl}`;
     }, async (m) => {
       meshesRef = m;
       if (isMobile() === true) {
+        const getMobileLayout = () => localStorage.getItem("settingsMobileLayout") || "standard";
         const layoutMobileControls = () => {
           const pad = byId("mobileControls");
+          const fireBtn2 = byId("mobile-fire-btn");
+          const jumpBtn2 = byId("mobile-jump-btn");
           if (!pad) return;
           const minDim = Math.min(window.innerWidth, window.innerHeight);
           const padBtnSize = Math.max(46, Math.min(58, Math.floor((minDim - 48) / 6.2)));
+          const isSwapped = getMobileLayout() === "swapped";
           Object.assign(pad.style, {
             display: "grid",
             visibility: "visible",
             pointerEvents: "auto",
-            left: "max(12px, env(safe-area-inset-left))",
-            right: "auto",
+            left: isSwapped ? "auto" : "max(12px, env(safe-area-inset-left))",
+            right: isSwapped ? "max(12px, env(safe-area-inset-right))" : "auto",
             bottom: "max(14px, env(safe-area-inset-bottom))",
             width: `${padBtnSize * 3 + 8}px`,
             gridTemplateColumns: `repeat(3, ${padBtnSize}px)`,
@@ -52675,8 +53194,22 @@ Signal: ${signalUrl}`;
             btn.style.border = "2px solid rgba(0, 255, 255, 0.55)";
             btn.style.background = "rgba(10, 16, 24, 0.52)";
           });
+          if (fireBtn2) {
+            Object.assign(fireBtn2.style, {
+              left: isSwapped ? "max(14px, env(safe-area-inset-left))" : "auto",
+              right: isSwapped ? "auto" : "max(14px, env(safe-area-inset-right))",
+              bottom: "max(18px, env(safe-area-inset-bottom))"
+            });
+          }
+          if (jumpBtn2) {
+            Object.assign(jumpBtn2.style, {
+              left: isSwapped ? "calc(max(14px, env(safe-area-inset-left)) + 90px)" : "auto",
+              right: isSwapped ? "auto" : "calc(max(14px, env(safe-area-inset-right)) + 90px)",
+              bottom: "max(22px, env(safe-area-inset-bottom))"
+            });
+          }
         };
-        layoutMobileControls();
+        window.addEventListener("mobileLayoutChanged", layoutMobileControls);
         let fireHoldTimer = null;
         const stopFireHold = () => {
           if (fireHoldTimer !== null) {
@@ -52699,9 +53232,6 @@ Signal: ${signalUrl}`;
           bottom: 4
         });
         Object.assign(fireBtn.style, {
-          left: "auto",
-          right: "max(14px, env(safe-area-inset-right))",
-          bottom: "max(18px, env(safe-area-inset-bottom))",
           background: "rgba(220, 38, 38, 0.55)",
           border: "2px solid rgba(255, 90, 90, 0.9)",
           boxShadow: "0 0 16px rgba(255, 50, 50, 0.35)",
@@ -52727,9 +53257,6 @@ Signal: ${signalUrl}`;
           bottom: 4
         });
         Object.assign(jumpBtn.style, {
-          left: "auto",
-          right: "calc(max(14px, env(safe-area-inset-right)) + 90px)",
-          bottom: "max(22px, env(safe-area-inset-bottom))",
           background: "rgba(0, 188, 212, 0.38)",
           border: "2px solid rgba(0, 255, 255, 0.75)",
           boxShadow: "0 0 12px rgba(0, 255, 255, 0.25)",
@@ -52737,6 +53264,7 @@ Signal: ${signalUrl}`;
           letterSpacing: "0.6px",
           zIndex: "9998"
         });
+        layoutMobileControls();
         const syncMobileViewport = () => {
           if (app2.canvas) {
             app2.canvas.style.width = `${window.innerWidth}px`;

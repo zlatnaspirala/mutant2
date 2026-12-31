@@ -139,6 +139,7 @@ export let settingsBox = `
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:2px solid rgba(0,255,255,0.4);padding-bottom:10px;">
     <span class="fancy-title" style="font-size:${isMobile() ? '17px' : '22px'};width:auto;padding:0;" data-label="settings">SETTINGS &amp; POST-FX</span>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="aboutPopupBtnFromSettings" class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};">About</button>
       <button id="resetPostFXBtn" class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};">Reset FX</button>
       <button id="resetFiltersBtn" class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};">Reset Filters</button>
       <button class="btn" type="button" style="padding:${isMobile() ? '6px 10px' : '8px 14px'};" onclick="document.getElementById('messageBox').style.display = 'none'">
@@ -175,6 +176,13 @@ export let settingsBox = `
         </label>
       </div>
       ${sliderHTML('ppLightIntensity', 'Light Power', 2, 60, 1, 24)}
+      <div style="${rowStyle}">
+        <span>Mobile Layout</span>
+        <select id="settingsMobileLayout" style="font-size:12px;padding:4px 8px;max-width:58%;">
+          <option value="standard">WASD Left / Action Right</option>
+          <option value="swapped">Action Left / WASD Right</option>
+        </select>
+      </div>
     </div>
 
     <!-- Bloom -->
@@ -561,6 +569,21 @@ export class hang3dUI {
 
     this._bindSlider('ppLightIntensity', (v) => {
       app.lightContainer?.[0]?.setIntensity(v);
+    });
+
+    const mobileLayoutSelect = byId('settingsMobileLayout');
+    if(mobileLayoutSelect) {
+      const savedLayout = localStorage.getItem('settingsMobileLayout') || 'standard';
+      mobileLayoutSelect.value = savedLayout;
+      mobileLayoutSelect.addEventListener('change', (e) => {
+        const val = e.target.value;
+        localStorage.setItem('settingsMobileLayout', val);
+        window.dispatchEvent(new CustomEvent('mobileLayoutChanged', {detail: {layout: val}}));
+      });
+    }
+
+    byId('aboutPopupBtnFromSettings')?.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('openAboutPopup'));
     });
   }
 
@@ -988,6 +1011,12 @@ export class hang3dUI {
 
       app.lightContainer?.[0]?.setIntensity(24);
       this._setSliderValue('ppLightIntensity', 24);
+
+      if(byId('settingsMobileLayout')) {
+        byId('settingsMobileLayout').value = 'standard';
+        localStorage.setItem('settingsMobileLayout', 'standard');
+        window.dispatchEvent(new CustomEvent('mobileLayoutChanged', {detail: {layout: 'standard'}}));
+      }
     });
   }
 
@@ -1001,5 +1030,8 @@ export class hang3dUI {
     if(byId('ppVolMode')) byId('ppVolMode').value = activeMode;
     this._syncVolSubPanels?.(activeMode);
     if(byId('ppSunFlareEnabled')) byId('ppSunFlareEnabled').checked = Boolean(app.sunFlarePass?.enabled);
+    if(byId('settingsMobileLayout')) {
+      byId('settingsMobileLayout').value = localStorage.getItem('settingsMobileLayout') || 'standard';
+    }
   }
 }
